@@ -285,6 +285,8 @@ type MessageView struct {
 	HasProtectedContent   bool                            `json:"has_protected_content,omitempty"`
 	ParseMode             string                          `json:"parse_mode,omitempty"`
 	ReplyToMessageID      int                             `json:"reply_to_message_id,omitempty"`
+	MessageThreadID       int                             `json:"message_thread_id,omitempty"`
+	IsTopicMessage        bool                            `json:"is_topic_message,omitempty"`
 	Edited                bool                            `json:"edited"`
 	Deleted               bool                            `json:"deleted"`
 	Rich                  bool                            `json:"rich"`
@@ -382,6 +384,7 @@ func (c *chatState) view(now time.Time) ChatView {
 		mv.Widget = wire.Widget
 		mv.Location, mv.Contact, mv.Venue, mv.WebAppData, mv.MediaGroupID, mv.ForwardOrigin = wire.Location, wire.Contact, wire.Venue, wire.WebAppData, wire.MediaGroupID, wire.ForwardOrigin
 		mv.HasProtectedContent = wire.HasProtectedContent
+		mv.MessageThreadID, mv.IsTopicMessage = wire.MessageThreadID, wire.IsTopicMessage
 		mv.Invoice, mv.SuccessfulPayment, mv.RefundedPayment = wire.Invoice, wire.SuccessfulPayment, wire.RefundedPayment
 		if m.fromBot {
 			mv.From = "bot"

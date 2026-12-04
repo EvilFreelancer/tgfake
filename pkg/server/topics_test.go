@@ -105,3 +105,26 @@ func TestSendMessageThreadOutsideForumIsNotATopic(t *testing.T) {
 		t.Fatalf("non-forum: is_topic_message %v", topic)
 	}
 }
+
+func TestChatSnapshotShowsForumTopic(t *testing.T) {
+	s := forumStand(t, true)
+	if code, body := s.sim("POST", "/sim/message", IncomingMessage{ChatID: -100, Text: "Enter", MessageThreadID: 11, IsTopicMessage: true}); code != 200 {
+		t.Fatalf("incoming: %d %v", code, body)
+	}
+	s.call("sendMessage", url.Values{"chat_id": {"-100"}, "message_thread_id": {"11"}, "text": {"Lobby"}})
+	s.call("sendMessage", url.Values{"chat_id": {"-100"}, "text": {"General"}})
+	code, body := s.sim("GET", "/sim/chat/-100", nil)
+	if code != 200 {
+		t.Fatalf("snapshot: %d %v", code, body)
+	}
+	messages, _ := body["messages"].([]any)
+	if len(messages) != 3 {
+		t.Fatalf("messages: %v", body["messages"])
+	}
+	want := []struct{ thread, topic any }{{float64(11), true}, {float64(11), true}, {nil, nil}}
+	for i, w := range want {
+		if thread, topic := topicFields(t, messages[i]); thread != w.thread || topic != w.topic {
+			t.Fatalf("message %d: thread %v, topic %v", i, thread, topic)
+		}
+	}
+}
