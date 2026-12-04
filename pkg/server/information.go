@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"sort"
@@ -25,7 +26,25 @@ func cloneMap[T ~map[string]any](value T) T {
 	_ = json.Unmarshal(data, &copied)
 	return copied
 }
-func integerOf(value any) int64 { n, _ := strconv.ParseInt(fmt.Sprint(value), 10, 64); return n }
+
+// integerOf reads an integer id or timestamp, or 0 when value is not one. A
+// JSON number decoded into a map is a float64, which fmt prints in exponent
+// form from 1e6 on (7000000001 as 7.000000001e+09), so a whole float64
+// converts directly; a fractional or out-of-range one is not an integer.
+func integerOf(value any) int64 {
+	switch v := value.(type) {
+	case float64:
+		if v != math.Trunc(v) || v < math.MinInt64 || v >= math.MaxInt64 {
+			return 0
+		}
+		return int64(v)
+	case json.Number:
+		n, _ := v.Int64()
+		return n
+	}
+	n, _ := strconv.ParseInt(fmt.Sprint(value), 10, 64)
+	return n
+}
 func stringOf(value any) string {
 	if value == nil {
 		return ""

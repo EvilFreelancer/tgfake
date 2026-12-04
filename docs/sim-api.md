@@ -138,12 +138,12 @@ curl -s -X POST $O/sim/inline/choose \
 
 ## POST /sim/chat/configure
 
-The body is `{"chat":{...},"members":[...]}` using the Bot API shapes of `ChatFullInfo` and `ChatMember`. `chat.id` must be non-zero and `chat.type` one of `private`, `group`, `supergroup`, `channel`. Additional metadata such as `username`, `description` or `permissions` is returned by `getChat`. Member statuses are `creator`, `administrator`, `member`, `restricted`, `left`, `kicked`; each member needs a user with a positive id. Omitted required boolean fields default to false. The bot is added as a member unless the list explicitly supplies its status.
+The body is `{"chat":{...},"members":[...]}` using the Bot API shapes of `ChatFullInfo` and `ChatMember`. `chat.id` must be non-zero and `chat.type` one of `private`, `group`, `supergroup`, `channel`. Additional metadata such as `username`, `description` or `permissions` is returned by `getChat`. Member statuses are `creator`, `administrator`, `member`, `restricted`, `left`, `kicked`; each member needs a user with a positive id. Ids and `until_date` are JSON integers, such as the bot's id from `getMe`, or decimal strings; a fractional number is refused. Omitted required boolean fields default to false. The bot is added as a member unless the list explicitly supplies its status.
 
 Configuration replaces metadata and membership, preserves the transcript and creates no update. Incoming messages add a user only if that user has no configured member entry. An invalid configuration changes nothing. The answer is `{"ok":true}`.
 
 ```bash
-curl -s -X POST $O/sim/chat/configure -d '{"chat":{"id":-100,"type":"supergroup","title":"Test","username":"test_group"},"members":[{"status":"creator","is_anonymous":false,"user":{"id":4242,"is_bot":false,"first_name":"Alice"}}]}'
+curl -s -X POST $O/sim/chat/configure -d '{"chat":{"id":-100,"type":"supergroup","title":"Test","username":"test_group"},"members":[{"status":"creator","is_anonymous":false,"user":{"id":4242,"is_bot":false,"first_name":"Alice"}},{"status":"administrator","can_manage_topics":true,"user":{"id":7000000001,"is_bot":true}}]}'
 ```
 
 ## Membership and lifecycle injection
