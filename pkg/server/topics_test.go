@@ -1,6 +1,10 @@
 package server
 
-import "testing"
+import (
+	"fmt"
+	"net/url"
+	"testing"
+)
 
 func TestIncomingForumTopicMessage(t *testing.T) {
 	s := newStand(t, Options{})
@@ -13,5 +17,91 @@ func TestIncomingForumTopicMessage(t *testing.T) {
 	s.fake.mu.Unlock()
 	if message.MessageThreadID != 77 || !message.IsTopicMessage {
 		t.Fatalf("message: %#v", message)
+	}
+}
+
+// forumStand configures chat -100 as a forum supergroup.
+func forumStand(t *testing.T, forum bool) *stand {
+	t.Helper()
+	s := newStand(t, Options{})
+	code, body := s.sim("POST", "/sim/chat/configure", map[string]any{"chat": map[string]any{"id": -100, "type": "supergroup", "title": "Forum", "is_forum": forum}})
+	if code != 200 {
+		t.Fatalf("configure: %d %v", code, body)
+	}
+	return s
+}
+
+func topicFields(t *testing.T, message any) (any, any) {
+	t.Helper()
+	m, ok := message.(map[string]any)
+	if !ok {
+		t.Fatalf("not a message: %#v", message)
+	}
+	return m["message_thread_id"], m["is_topic_message"]
+}
+
+func TestSendMessageToForumTopicKeepsTopicInCallback(t *testing.T) {
+	s := forumStand(t, true)
+	code, body := s.call("sendMessage", url.Values{
+		"chat_id":           {"-100"},
+		"message_thread_id": {"11"},
+		"text":              {"Lobby"},
+		"reply_markup":      {`{"inline_keyboard":[[{"text":"Join","callback_data":"join"}]]}`},
+	})
+	if code != 200 {
+		t.Fatalf("sendMessage: %d %v", code, body)
+	}
+	thread, topic := topicFields(t, body["result"])
+	if thread != float64(11) || topic != true {
+		t.Fatalf("sent: thread %v, topic %v", thread, topic)
+	}
+	messageID := body["result"].(map[string]any)["message_id"]
+	if code, body := s.sim("POST", "/sim/callback", map[string]any{"chat_id": -100, "message_id": messageID, "label": "Join"}); code != 200 {
+		t.Fatalf("callback: %d %v", code, body)
+	}
+	_, updates := s.call("getUpdates", url.Values{})
+	list, _ := updates["result"].([]any)
+	if len(list) != 1 {
+		t.Fatalf("updates: %v", updates)
+	}
+	query, _ := list[0].(map[string]any)["callback_query"].(map[string]any)
+	thread, topic = topicFields(t, query["message"])
+	if thread != float64(11) || topic != true {
+		t.Fatalf("callback message: thread %v, topic %v", thread, topic)
+	}
+}
+
+func TestSendMessageToForumGeneralHasNoTopic(t *testing.T) {
+	s := forumStand(t, true)
+	code, body := s.call("sendMessage", url.Values{"chat_id": {"-100"}, "text": {"General"}})
+	if code != 200 {
+		t.Fatalf("sendMessage: %d %v", code, body)
+	}
+	if thread, topic := topicFields(t, body["result"]); thread != nil || topic != nil {
+		t.Fatalf("general: thread %v, topic %v", thread, topic)
+	}
+}
+
+func TestEditMessageTextKeepsForumTopic(t *testing.T) {
+	s := forumStand(t, true)
+	_, sent := s.call("sendMessage", url.Values{"chat_id": {"-100"}, "message_thread_id": {"11"}, "text": {"Lobby"}})
+	messageID := fmt.Sprint(sent["result"].(map[string]any)["message_id"])
+	code, body := s.call("editMessageText", url.Values{"chat_id": {"-100"}, "message_id": {messageID}, "text": {"Lobby, 2 players"}})
+	if code != 200 {
+		t.Fatalf("editMessageText: %d %v", code, body)
+	}
+	if thread, topic := topicFields(t, body["result"]); thread != float64(11) || topic != true {
+		t.Fatalf("edited: thread %v, topic %v", thread, topic)
+	}
+}
+
+func TestSendMessageThreadOutsideForumIsNotATopic(t *testing.T) {
+	s := forumStand(t, false)
+	code, body := s.call("sendMessage", url.Values{"chat_id": {"-100"}, "message_thread_id": {"11"}, "text": {"Plain"}})
+	if code != 200 {
+		t.Fatalf("sendMessage: %d %v", code, body)
+	}
+	if _, topic := topicFields(t, body["result"]); topic != nil {
+		t.Fatalf("non-forum: is_topic_message %v", topic)
 	}
 }

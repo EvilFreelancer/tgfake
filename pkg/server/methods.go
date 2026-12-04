@@ -290,6 +290,7 @@ func (s *Server) sendMessage(w http.ResponseWriter, method string, params url.Va
 	}
 	msg.ReplyMarkup = markup
 	msg.HasProtectedContent = truthy(params.Get("protect_content"))
+	chat.placeInTopic(msg, params)
 	stored := chat.appendLocked(msg, true, params.Get("parse_mode"), false)
 	chat.applyReplyMarkupLocked(params.Get("reply_markup"), stored)
 	result := stored.clone()

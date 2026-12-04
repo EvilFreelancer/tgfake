@@ -1,6 +1,7 @@
 package server
 
 import (
+	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -108,6 +109,19 @@ func (c *chatState) wire() botapi.Chat {
 		ch.Username = stringOf(c.info["username"])
 	}
 	return ch
+}
+
+// placeInTopic addresses a message the bot sends to the forum topic named by
+// message_thread_id, the way Telegram marks it: message_thread_id and
+// is_topic_message. A message to General (no message_thread_id) and a message
+// to a chat that is not a forum supergroup carry neither.
+func (c *chatState) placeInTopic(msg *botapi.Message, params url.Values) {
+	thread := atoi(params.Get("message_thread_id"))
+	if thread <= 0 || c.typ != "supergroup" || c.info["is_forum"] != true {
+		return
+	}
+	msg.MessageThreadID = thread
+	msg.IsTopicMessage = true
 }
 
 // appendLocked numbers a message and stores it. Caller holds s.mu.
