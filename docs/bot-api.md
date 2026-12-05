@@ -104,6 +104,9 @@ A call is checked in this order: the token (401), then a fault scheduled through
 | `promoteChatMember` | `chat_id`, `user_id`, administrator `can_*` fields | `true`; stores an administrator, or demotes when every right is false. |
 | `setChatPermissions` | `chat_id`, `permissions`, `use_independent_chat_permissions` | `true`; replaces the default permissions returned by `getChat`. |
 | `setChatAdministratorCustomTitle` | `chat_id`, `user_id`, `custom_title` | `true`; changes the administrator member record. |
+| `pinChatMessage` | `chat_id`, `message_id`, `disable_notification` | `true`; pins the message and posts the service message quoting it. |
+| `unpinChatMessage` | `chat_id`, `message_id` optional | `true`; unpins the given message, or the most recent pin without one. |
+| `unpinAllChatMessages` | `chat_id` | `true`; clears every pin. |
 | `approveChatJoinRequest`, `declineChatJoinRequest` | `chat_id`, `user_id` | `true`; consumes a pending simulated request. Approval adds the member. |
 | `getUserProfilePhotos` | `user_id`, `offset`, `limit` | Configured profile photos; a known user has an empty list by default. |
 
@@ -151,6 +154,8 @@ The bot's messages carry `from` as the bot's user. `parse_mode` is recorded and 
 Restricted members and default chat permissions include the complete current permission set, including `can_edit_tag`; required boolean fields are emitted even when false so strict Bot API clients such as python-telegram-bot 22.x can construct every `ChatMember` variant.
 
 The bot must be an administrator with `can_restrict_members` for restrict, ban, unban and default permissions, or `can_promote_members` for promotion and custom titles. The stand refuses actions on itself, owners, and restriction/removal of administrators with Telegram's Bot API descriptions. Restriction, promotion, default permissions and custom titles are supergroup-only. Expired temporary restrictions become `member`; expired temporary bans become `left` when membership is next read or used.
+
+**Pinned messages.** A chat keeps every pinned message in pin order, the way Telegram keeps several. `pinChatMessage` adds one and posts the service message the person would see: the bot is its sender, its `pinned_message` quotes the pinned message, and it lands in the transcript and in the next poll. `getChat` answers the most recent pin as `pinned_message` of the `ChatFullInfo`; a `pinned_message` a test configured shows only until the first live pin or unpin, after which the live state alone decides. `unpinChatMessage` without `message_id` unpins the most recent pin, and `unpinAllChatMessages` clears them all; deleting a pinned message takes it off the pin list. In a private chat no rights are needed. Elsewhere the bot must be the creator or an administrator - an administrator needs `can_pin_messages` in a group or supergroup and `can_edit_messages` in a channel, the rights the Bot API documentation names. Re-pinning a pinned message and unpinning a message that is not pinned are no-op successes.
 
 **Callback queries.** A tap through the simulation API mints a query id `cbq-1`, `cbq-2` and so on. A query takes one answer: once answered it is forgotten, so a second answer is refused like an unknown one, and so is an answer to a query minted before a reset. The answers are listed in the chat's `callbacks` with their `text` and `show_alert`.
 
@@ -259,6 +264,13 @@ The stand refuses what api.telegram.org refuses, with the HTTP status as `error_
 | same | the message is the person's, not the bot's | `Bad Request: message can't be edited` |
 | same | neither the text nor the keyboard would change | `Bad Request: message is not modified: specified new message content and reply markup are exactly the same as a current content and reply markup of the message` |
 | `deleteMessage` | the message is not in the chat or was already deleted | `Bad Request: message to delete not found` |
+| `pinChatMessage`, `unpinChatMessage`, `unpinAllChatMessages` | `chat_id` is missing, zero or not an integer | `Bad Request: chat_id is empty` |
+| same | the chat is unknown | `Bad Request: chat not found` |
+| same | outside a private chat the bot is neither creator nor administrator | `Bad Request: CHAT_ADMIN_REQUIRED` |
+| same | the bot is an administrator without `can_pin_messages` in a group or supergroup, or without `can_edit_messages` in a channel | `Bad Request: not enough rights to manage pinned messages in the chat` |
+| `pinChatMessage` | the message is not in the chat or was deleted | `Bad Request: message to pin not found` |
+| `unpinChatMessage` | `message_id` names no message of the chat or a deleted one | `Bad Request: message to unpin not found` |
+| same | no `message_id` and nothing is pinned | `Bad Request: Message to unpin not found` |
 | `answerCallbackQuery` | `callback_query_id` is empty, the stand never issued the query, it was minted before a reset, or it was already answered | `Bad Request: query is too old and response timeout expired or query ID is invalid` |
 | `sendInvoice` | `chat_id` is missing, zero or not an integer | `Bad Request: chat_id is empty` |
 | same | `title`, `description`, `payload`, `currency` or `prices` is empty, checked in that order | `Bad Request: parameter "<name>" is required` |

@@ -392,6 +392,7 @@
       if (m.invoice) box.appendChild(el('div', '', '[invoice ' + m.invoice.title + ' ' + m.invoice.total_amount + ' ' + m.invoice.currency + '] ' + m.invoice.description));
       if (m.successful_payment) box.appendChild(el('div', '', '[payment ' + m.successful_payment.total_amount + ' ' + m.successful_payment.currency + '] ' + m.successful_payment.invoice_payload));
       if (m.refunded_payment) box.appendChild(el('div', '', '[refund ' + m.refunded_payment.total_amount + ' ' + m.refunded_payment.currency + '] ' + m.refunded_payment.invoice_payload));
+      if (m.pinned_message_id) box.appendChild(el('div', '', '[pinned #' + m.pinned_message_id + ']'));
       // The person's tap on Pay: the stand queues the pre-checkout query.
       const pay = async () => {
         await post('/sim/invoice/pay', { chat_id: chatID, user_id: num('user'), username: $('username').value, message_id: m.message_id });

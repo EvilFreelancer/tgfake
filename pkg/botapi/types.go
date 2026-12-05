@@ -363,6 +363,7 @@ type Message struct {
 	Entities              []MessageEntity       `json:"entities,omitempty"`
 	CaptionEntities       []MessageEntity       `json:"caption_entities,omitempty"`
 	ReplyToMessage        *Message              `json:"reply_to_message,omitempty"`
+	PinnedMessage         *Message              `json:"pinned_message,omitempty"`
 	ReplyMarkup           *InlineKeyboardMarkup `json:"reply_markup,omitempty"`
 	NewChatMembers        []User                `json:"new_chat_members,omitempty"`
 	LeftChatMember        *User                 `json:"left_chat_member,omitempty"`

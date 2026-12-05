@@ -155,8 +155,9 @@ library and its tests; [docs/go.md](docs/go.md) covers the whole Go API.
 **Moderation and lifecycle tests.** The Bot API surface includes
 `restrictChatMember`, `banChatMember`, `unbanChatMember`,
 `promoteChatMember`, `setChatPermissions`,
-`setChatAdministratorCustomTitle`, `approveChatJoinRequest` and
-`declineChatJoinRequest`. The simulation side adds `POST /sim/member`,
+`setChatAdministratorCustomTitle`, `approveChatJoinRequest`,
+`declineChatJoinRequest`, `pinChatMessage`, `unpinChatMessage` and
+`unpinAllChatMessages`. The simulation side adds `POST /sim/member`,
 `/sim/join-request`, `/sim/message/edit`, `/sim/reaction` and
 `/sim/chat/migrate`; `GET /sim/clock`, `POST /sim/clock/advance` and
 `POST /sim/clock/set` make dates and expiry deterministic. `/sim/message`

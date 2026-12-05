@@ -156,6 +156,12 @@ func isNull(raw json.RawMessage) bool {
 func (c *chatState) deleteLocked(m *storedMessage) {
 	m.deleted = true
 	id := m.msg.MessageID
+	for i, pinID := range c.pinned {
+		if pinID == id {
+			c.pinned = append(c.pinned[:i], c.pinned[i+1:]...)
+			break
+		}
+	}
 	if c.replyKeyboard != nil && c.keyboardMsgID == id {
 		c.replyKeyboard, c.keyboardHidden = nil, false
 	}

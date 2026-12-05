@@ -298,6 +298,24 @@ func (s *Server) chatInformation(w http.ResponseWriter, method string, params ur
 				for key, value := range chat.info {
 					info[key] = value
 				}
+				// Live pin state wins over a configured pinned_message the
+				// way ChatFullInfo carries the pin the chat actually has:
+				// once the bot pinned or unpinned anything, the configured
+				// value no longer applies.
+				if chat.pinsTouched || len(chat.pinned) > 0 {
+					delete(info, "pinned_message")
+					if len(chat.pinned) > 0 {
+						if stored := chat.byID[chat.pinned[len(chat.pinned)-1]]; stored != nil && !stored.deleted {
+							raw, _ := json.Marshal(stored.clone())
+							var pinned map[string]any
+							dec := json.NewDecoder(bytes.NewReader(raw))
+							dec.UseNumber()
+							if dec.Decode(&pinned) == nil {
+								info["pinned_message"] = pinned
+							}
+						}
+					}
+				}
 				if info["accent_color_id"] == nil {
 					info["accent_color_id"] = 0
 				}
