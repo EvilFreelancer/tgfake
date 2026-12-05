@@ -387,14 +387,21 @@ func (s *Server) simConfigureChat(w http.ResponseWriter, req *http.Request) {
 // relying on the cleared field alone would let both chats claim the username
 // and make the scan's result depend on map order. Caller holds s.mu.
 func (s *Server) chatByUsernameLocked(ref string) (int64, bool) {
-	if !strings.HasPrefix(ref, "@") || len(ref) == 1 {
+	if !strings.HasPrefix(ref, "@") {
+		return 0, false
+	}
+	// TDLib's search_public_dialog rejects an empty lookup name before any
+	// comparison, so a bare "@" is a chat not found, never the chat that
+	// happens to carry no username.
+	name := strings.TrimPrefix(ref, "@")
+	if name == "" {
 		return 0, false
 	}
 	for _, chat := range s.chats {
 		if chat.typ == "private" || s.migrations[chat.id] != 0 {
 			continue
 		}
-		if strings.EqualFold(stringOf(chat.info["username"]), strings.TrimPrefix(ref, "@")) {
+		if strings.EqualFold(stringOf(chat.info["username"]), name) {
 			return chat.id, true
 		}
 	}

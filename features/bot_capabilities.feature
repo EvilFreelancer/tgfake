@@ -31,3 +31,9 @@ Feature: Ordinary bots and Mini Apps use the same offline Bot API
     Given a stand with inline mode enabled
     When a test configures a group with the default user as owner
     Then getChatMember reports that user as the owner
+
+  Scenario: A bot creates a topic and posts in it
+    Given a forum where the bot can manage topics
+    When the bot creates the Support topic
+    And the bot posts a welcome in the returned thread
+    Then the transcript shows the topic creation and welcome in that thread

@@ -163,7 +163,7 @@ active `allowed_updates` subscription includes it.
 `Bad Request: HIDE_REQUESTER_MISSING`.
 
 `POST /sim/message/edit` accepts `chat_id`, `message_id`, replacement `text`
-and optional `entities`, updates the transcript and queues `edited_message`. Editing a pin service message returns 400 with `Bad Request: message can't be edited` and queues no update.
+and optional `entities`, updates the transcript and queues `edited_message`. Editing a pin service message or a forum topic opener returns 400 with `Bad Request: message can't be edited` and queues no update.
 `POST /sim/reaction` accepts `chat_id`, `message_id`, `user` or `actor_chat`,
 and `old_reaction`/`new_reaction` arrays, then queues `message_reaction`.
 
@@ -377,9 +377,11 @@ curl -s $O/sim/chat/4242
 | `callbacks` | Every `answerCallbackQuery` for a tap in this chat: `id`, `text`, `show_alert`. |
 | `menu_button` | The menu button the chat shows: its own, else the bot's ([mini-apps.md](mini-apps.md#the-menu-button)). |
 
-A message has `message_id`; `from`, which is `bot` or `user`; `username` for the person's messages; `text`; `caption`; `photo` or `document` with `file_id`, `name`, `mime_type`, `size` and, for a photo, `width` and `height`; `parse_mode` as the bot sent it; `reply_to_message_id`; `pinned_message_id` for the service message a pin posts; `message_thread_id` and `is_topic_message` for a message in a forum topic; the flags `edited`, `deleted` and `rich`; and `keyboard`, the rows of inline buttons. A message of the payment flow carries `invoice`, `successful_payment` or `refunded_payment`. A widget message carries `widget` with its HTML, optional shared `id`, size anchors and current `public_data`/`chat_data`; `widget_allow_queries` and `widget_forward` tell the chat page whether and how it may request, and `show_caption_above_media` places its caption. These are the shapes of [`pkg/botapi`](../pkg/botapi/types.go).
+A message has `message_id`; `from`, which is `bot` or `user`; `username` for the person's messages; `text`; `caption`; `photo` or `document` with `file_id`, `name`, `mime_type`, `size` and, for a photo, `width` and `height`; `parse_mode` as the bot sent it; `reply_to_message_id`; `pinned_message_id` for the service message a pin posts; `message_thread_id` and `is_topic_message` for a message in a forum topic; `forum_topic_created` with `name`, `icon_color` and optional `icon_custom_emoji_id` on a topic creation message; the flags `edited`, `deleted` and `rich`; and `keyboard`, the rows of inline buttons. To find posts in a topic, match their `message_thread_id` to the creation message's `message_id`. A message of the payment flow carries `invoice`, `successful_payment` or `refunded_payment`. A widget message carries `widget` with its HTML, optional shared `id`, size anchors and current `public_data`/`chat_data`; `widget_allow_queries` and `widget_forward` tell the chat page whether and how it may request, and `show_caption_above_media` places its caption. These are the shapes of [`pkg/botapi`](../pkg/botapi/types.go).
 
 ### The text format
+
+A rename service message exposes `new_chat_title` in the JSON transcript. The text transcript renders its content as `[chat title changed: <title>]`.
 
 With `?format=text` the answer is `text/plain`, the same transcript as lines a shell script can grep ([`ChatView.Text`](../pkg/server/chat.go)):
 
@@ -465,7 +467,7 @@ curl -s $O/sim/webapp/theme/light
 
 ## Faults
 
-A fault makes the stand answer a Bot API method with an error, the way Telegram does on a bad request, under flood control or during an outage. Faults are checked after the token and before the method, for any method name, so one can be scheduled for a method the stand does not implement.
+A fault makes the stand answer a Bot API method with an error, the way Telegram does on a bad request, under flood control or during an outage. The stand checks faults after token validation, query and body parsing, and chat migration, but before dispatching the method. If parsing fails or the chat has migrated, the call does not consume a fault: even a `times: 1` fault remains scheduled for the next eligible call. A fault can match any method name, including one the stand does not implement.
 
 ### POST /sim/fault
 

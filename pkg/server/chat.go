@@ -112,6 +112,11 @@ func (c *chatState) wire() botapi.Chat {
 	} else {
 		ch.Title = c.title
 		ch.Username = stringOf(c.info["username"])
+		// The Bot API serializes is_forum for a supergroup, the only type it
+		// reads it for.
+		if c.typ == "supergroup" {
+			ch.IsForum = c.info["is_forum"] == true
+		}
 	}
 	return ch
 }
@@ -147,6 +152,7 @@ func (m *storedMessage) clone() *botapi.Message {
 	out.SenderChat = copyPointer(m.msg.SenderChat)
 	out.Video, out.Animation, out.Audio, out.Voice, out.VideoNote = copyPointer(m.msg.Video), copyPointer(m.msg.Animation), copyPointer(m.msg.Audio), copyPointer(m.msg.Voice), copyPointer(m.msg.VideoNote)
 	out.Location, out.Contact, out.Venue, out.WebAppData = copyPointer(m.msg.Location), copyPointer(m.msg.Contact), copyPointer(m.msg.Venue), copyPointer(m.msg.WebAppData)
+	out.ForumTopicCreated = copyPointer(m.msg.ForumTopicCreated)
 	out.Widget = copyPointer(m.msg.Widget)
 	out.ViaBot = copyPointer(m.msg.ViaBot)
 	out.Invoice, out.SuccessfulPayment, out.RefundedPayment = copyPointer(m.msg.Invoice), copyPointer(m.msg.SuccessfulPayment), copyPointer(m.msg.RefundedPayment)
@@ -174,6 +180,7 @@ func (m *storedMessage) clone() *botapi.Message {
 	}
 	if m.msg.ReplyToMessage != nil {
 		q := *m.msg.ReplyToMessage
+		q.ForumTopicCreated = copyPointer(q.ForumTopicCreated)
 		out.ReplyToMessage = &q
 	}
 	if m.msg.PinnedMessage != nil {
@@ -305,11 +312,13 @@ type MessageView struct {
 	SuccessfulPayment     *botapi.SuccessfulPayment       `json:"successful_payment,omitempty"`
 	RefundedPayment       *botapi.RefundedPayment         `json:"refunded_payment,omitempty"`
 	MediaGroupID          string                          `json:"media_group_id,omitempty"`
+	NewChatTitle          string                          `json:"new_chat_title,omitempty"`
 	ForwardOrigin         *botapi.MessageOrigin           `json:"forward_origin,omitempty"`
 	HasProtectedContent   bool                            `json:"has_protected_content,omitempty"`
 	ParseMode             string                          `json:"parse_mode,omitempty"`
 	ReplyToMessageID      int                             `json:"reply_to_message_id,omitempty"`
 	PinnedMessageID       int                             `json:"pinned_message_id,omitempty"`
+	ForumTopicCreated     *botapi.ForumTopicCreated       `json:"forum_topic_created,omitempty"`
 	MessageThreadID       int                             `json:"message_thread_id,omitempty"`
 	IsTopicMessage        bool                            `json:"is_topic_message,omitempty"`
 	Edited                bool                            `json:"edited"`
@@ -406,8 +415,10 @@ func (c *chatState) view(now time.Time) ChatView {
 			ShowCaptionAboveMedia: m.msg.ShowCaptionAboveMedia,
 		}
 		wire := m.clone()
+		mv.ForumTopicCreated = wire.ForumTopicCreated
 		mv.Widget = wire.Widget
 		mv.Location, mv.Contact, mv.Venue, mv.WebAppData, mv.MediaGroupID, mv.ForwardOrigin = wire.Location, wire.Contact, wire.Venue, wire.WebAppData, wire.MediaGroupID, wire.ForwardOrigin
+		mv.NewChatTitle = wire.NewChatTitle
 		mv.HasProtectedContent = wire.HasProtectedContent
 		mv.MessageThreadID, mv.IsTopicMessage = wire.MessageThreadID, wire.IsTopicMessage
 		mv.Invoice, mv.SuccessfulPayment, mv.RefundedPayment = wire.Invoice, wire.SuccessfulPayment, wire.RefundedPayment
@@ -546,6 +557,10 @@ func (v ChatView) Text() string {
 			sb.WriteString("[web_app_data " + m.WebAppData.ButtonText + "] " + m.WebAppData.Data)
 		case m.PinnedMessageID != 0:
 			sb.WriteString("[pinned #" + itoa(m.PinnedMessageID) + "]")
+		case m.NewChatTitle != "":
+			sb.WriteString("[chat title changed: " + m.NewChatTitle + "]")
+		case m.ForumTopicCreated != nil:
+			sb.WriteString("[topic created: " + m.ForumTopicCreated.Name + "]")
 		case m.SuccessfulPayment != nil:
 			sb.WriteString("[payment " + itoa(int(m.SuccessfulPayment.TotalAmount)) + " " + m.SuccessfulPayment.Currency + "] " + m.SuccessfulPayment.InvoicePayload)
 		case m.RefundedPayment != nil:

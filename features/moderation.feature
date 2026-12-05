@@ -46,3 +46,13 @@ Feature: The stand moderates chat members the way Telegram does
     When user 9 joins the chat
     Then the bot's next poll carries the service message and the member update
     And member 9 has the status "member"
+
+  Scenario: Renaming a chat and setting its description
+    Given a supergroup the bot administers
+    When the bot renames the chat to "new mods"
+    Then getChat reports the title "new mods"
+    And the bot's next poll carries the new_chat_title service message
+    When the bot sets the chat description to "all about mods"
+    Then getChat reports the description "all about mods"
+    When the bot clears the chat description
+    Then getChat carries no description

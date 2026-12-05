@@ -71,6 +71,16 @@ func (s *Server) deleteMessages(w http.ResponseWriter, method string, params url
 		s.writeError(w, method, params, 400, "Bad Request: chat not found", 0)
 		return
 	}
+	// A topic opener cannot be deleted, and Telegram checks the whole batch
+	// before removing anything, so one in the list refuses the call and leaves
+	// every other named message in place. Missing ids are still skipped.
+	for _, id := range ids {
+		if message := chat.byID[id]; message != nil && message.msg.ForumTopicCreated != nil {
+			s.mu.Unlock()
+			s.writeError(w, method, params, 400, "Bad Request: message can't be deleted", 0)
+			return
+		}
+	}
 	for _, id := range ids {
 		if message := chat.byID[id]; message != nil {
 			chat.deleteLocked(message)
@@ -130,7 +140,7 @@ func (s *Server) relayMessages(w http.ResponseWriter, method string, params url.
 			break
 		}
 		found = true
-		if message.msg.PinnedMessage != nil {
+		if message.msg.PinnedMessage != nil || message.msg.NewChatTitle != "" || message.msg.ForumTopicCreated != nil {
 			if bulk {
 				continue
 			}
