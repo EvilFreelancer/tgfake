@@ -355,6 +355,8 @@ func updateKind(u botapi.Update) string {
 		return "chat_join_request"
 	case u.MessageReaction != nil:
 		return "message_reaction"
+	case u.ChannelPost != nil:
+		return "channel_post"
 	case u.EditedMessage != nil:
 		return "edited_message"
 	default:

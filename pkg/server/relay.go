@@ -128,6 +128,16 @@ func (s *Server) relayMessages(w http.ResponseWriter, method string, params url.
 			problem = "Bad Request: message to " + what + " not found"
 			break
 		}
+		if message.msg.NewChatTitle != "" {
+			if bulk {
+				continue
+			}
+			problem = "Bad Request: the message can't be copied"
+			if forward {
+				problem = "Bad Request: the message can't be forwarded"
+			}
+			break
+		}
 		if forward && message.msg.HasProtectedContent {
 			problem = "Bad Request: message can't be forwarded"
 			break
@@ -142,6 +152,9 @@ func (s *Server) relayMessages(w http.ResponseWriter, method string, params url.
 			break
 		}
 		sources = append(sources, message)
+	}
+	if problem == "" && bulk && len(sources) == 0 {
+		problem = "Bad Request: messages can't be forwarded"
 	}
 	if problem != "" {
 		s.mu.Unlock()

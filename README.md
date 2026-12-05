@@ -161,7 +161,8 @@ library and its tests; [docs/go.md](docs/go.md) covers the whole Go API.
 `/sim/chat/migrate`; `GET /sim/clock`, `POST /sim/clock/advance` and
 `POST /sim/clock/set` make dates and expiry deterministic. `/sim/message`
 also accepts sender chats, forward origins, arbitrary entities, stickers and
-forum-topic fields. See [the Bot API](docs/bot-api.md) and
+forum-topic fields. A chat rename appears in the transcript and generates a
+`message` update in groups and supergroups or a `channel_post` in channels. See [the Bot API](docs/bot-api.md) and
 [simulation API](docs/sim-api.md) references for payloads and enforcement.
 
 **CI.** The action installs a release on Linux, macOS and Windows runners and

@@ -378,6 +378,8 @@ A message has `message_id`; `from`, which is `bot` or `user`; `username` for the
 
 ### The text format
 
+A rename service message exposes `new_chat_title` in the JSON transcript. The text transcript renders its content as `[chat title changed: <title>]`.
+
 With `?format=text` the answer is `text/plain`, the same transcript as lines a shell script can grep ([`ChatView.Text`](../pkg/server/chat.go)):
 
 ```bash
