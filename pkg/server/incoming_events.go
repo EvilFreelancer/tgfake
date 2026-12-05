@@ -1,11 +1,14 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 
 	"github.com/EvilFreelancer/tgfake/pkg/botapi"
 )
+
+var errMessageCantBeEdited = errors.New("Bad Request: message can't be edited") //nolint:staticcheck // Telegram wire description.
 
 type IncomingMessageEdit struct {
 	ChatID    int64                  `json:"chat_id"`
@@ -22,8 +25,8 @@ func (s *Server) EditIncomingMessage(in IncomingMessageEdit) (int, error) {
 		return 0, fmt.Errorf("message not found")
 	}
 	stored := chat.byID[in.MessageID]
-	if stored.msg.ForumTopicCreated != nil {
-		return 0, fmt.Errorf("message can't be edited")
+	if stored.msg.PinnedMessage != nil || stored.msg.ForumTopicCreated != nil {
+		return 0, errMessageCantBeEdited
 	}
 	stored.msg.Text, stored.msg.Entities, stored.msg.EditDate = in.Text, append([]botapi.MessageEntity(nil), in.Entities...), s.now().Unix()
 	stored.edited = true
@@ -57,7 +60,11 @@ func (s *Server) simEditIncomingMessage(w http.ResponseWriter, r *http.Request) 
 	}
 	id, err := s.EditIncomingMessage(in)
 	if err != nil {
-		writeJSON(w, 404, map[string]any{"error": err.Error()})
+		status := http.StatusNotFound
+		if errors.Is(err, errMessageCantBeEdited) {
+			status = http.StatusBadRequest
+		}
+		writeJSON(w, status, map[string]any{"error": err.Error()})
 		return
 	}
 	writeJSON(w, 200, map[string]any{"update_id": id})

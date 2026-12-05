@@ -107,6 +107,9 @@ A call is checked in this order: the token (401), query and body parsing, chat m
 | `promoteChatMember` | `chat_id`, `user_id`, administrator `can_*` fields | `true`; stores an administrator, or demotes when every right is false. |
 | `setChatPermissions` | `chat_id`, `permissions`, `use_independent_chat_permissions` | `true`; replaces the default permissions returned by `getChat`. |
 | `setChatAdministratorCustomTitle` | `chat_id`, `user_id`, `custom_title` | `true`; changes the administrator member record. |
+| `pinChatMessage` | `chat_id`, `message_id`, `disable_notification` | `true`; pins the message and posts the service message quoting it. |
+| `unpinChatMessage` | `chat_id`, `message_id` optional | `true`; unpins the given message, or the most recent pin without one. |
+| `unpinAllChatMessages` | `chat_id` | `true`; clears every pin. |
 | `setChatTitle` | `chat_id`, `title` | `true`; renames a group, supergroup or channel, updates the configured chat information and emits a `new_chat_title` service message sent by the bot. |
 | `setChatDescription` | `chat_id`, `description` | `true`; sets the description in the configured chat information. An empty or missing `description` clears the field. No service message, as in Telegram. |
 | `approveChatJoinRequest`, `declineChatJoinRequest` | `chat_id`, `user_id` | `true`; consumes a pending simulated request. Approval adds the member. |
@@ -168,6 +171,8 @@ For both metadata setters, a bot that left a group gets HTTP 403, `Forbidden: bo
 Descriptions preserve internal spacing. Whitespace-only input clears an existing description. When the cleaned value equals the current one, including whitespace-only or explicit empty input for an already empty field, the setter returns `Bad Request: chat description is not modified`.
 
 A rename arrives as `message` in groups and supergroups, or `channel_post` in channels. `allowed_updates` filters it by that kind. `copyMessage` and `forwardMessage` refuse the rename service message; `copyMessages` and `forwardMessages` skip it and relay eligible messages in order.
+
+**Pinned messages.** A chat keeps multiple pinned messages and selects the most recently sent message, regardless of pin order. `pinChatMessage` adds one and posts the service message the person would see: the bot is its sender outside channels (a channel post has the channel as `sender_chat` and no `from`), its `pinned_message` quotes the pinned message, and it lands in the transcript and in the next poll as `message`, or `channel_post` in a channel. `getChat` answers the most recent pin as `pinned_message` of the `ChatFullInfo`; a configured `pinned_message` remains visible until a live pin, an unpin of that message, a delete of that message, or an unpin-all takes over; once one does, reconfiguring the same fixture does not restore it. Unpinning an unrelated message leaves it intact. `unpinChatMessage` without `message_id` unpins the most recent pin, and `unpinAllChatMessages` clears them all; deleting a pinned message takes it off the pin list. In a private chat no rights are needed. Elsewhere the bot must be the creator or an administrator - an administrator needs `can_pin_messages` in a group or supergroup and `can_edit_messages` in a channel, the rights the Bot API documentation names. For pin and unpin, chat write access is checked before target lookup, and a missing target is reported before insufficient pin rights. Re-pinning a pinned message (including a configured pin without a transcript message) and unpinning an otherwise pinnable non-service message that is not pinned are no-op successes. Unpinning a service message is refused with `Bad Request: service messages can't be pinned`. A pin service message cannot be edited, copied or forwarded; bulk copy and forward skip it.
 
 **Callback queries.** A tap through the simulation API mints a query id `cbq-1`, `cbq-2` and so on. A query takes one answer: once answered it is forgotten, so a second answer is refused like an unknown one, and so is an answer to a query minted before a reset. The answers are listed in the chat's `callbacks` with their `text` and `show_alert`.
 
@@ -281,6 +286,14 @@ The stand refuses what api.telegram.org refuses, with the HTTP status as `error_
 | same | the message is the person's, not the bot's | `Bad Request: message can't be edited` |
 | same | neither the text nor the keyboard would change | `Bad Request: message is not modified: specified new message content and reply markup are exactly the same as a current content and reply markup of the message` |
 | `deleteMessage` | the message is not in the chat or was already deleted | `Bad Request: message to delete not found` |
+| `pinChatMessage`, `unpinChatMessage`, `unpinAllChatMessages` | `chat_id` is missing or empty | `Bad Request: chat_id is empty` |
+| same | the public `@username` is unknown, or the numeric prefix is zero, absent (e.g. `abc`), or names an unknown chat | `Bad Request: chat not found` |
+| same | bot is kicked or not a member (`<type>` is `group`, `supergroup` or `channel`) | 403 `Forbidden: bot was kicked from the <type> chat` / `Forbidden: bot is not a member of the <type> chat` |
+| same | a member lacks `can_pin_messages` in a group or supergroup, or without `can_edit_messages` in a channel | `Bad Request: not enough rights to manage pinned messages in the chat` |
+| `pinChatMessage`, `unpinChatMessage` | the target is a service message | `Bad Request: service messages can't be pinned` |
+| `pinChatMessage` | the message is not in the chat or was deleted | `Bad Request: message to pin not found` |
+| `unpinChatMessage` | `message_id` names no message of the chat or a deleted one | `Bad Request: message to unpin not found` |
+| same | no `message_id` (or an ID parsed as zero) and nothing is pinned | `Bad Request: message to unpin not found` |
 | `deleteMessage`, `deleteMessages` | the message is the service message that opened a forum topic | `Bad Request: message can't be deleted` |
 | `answerCallbackQuery` | `callback_query_id` is empty, the stand never issued the query, it was minted before a reset, or it was already answered | `Bad Request: query is too old and response timeout expired or query ID is invalid` |
 | `sendInvoice` | `chat_id` is missing, zero or not an integer | `Bad Request: chat_id is empty` |
@@ -341,6 +354,9 @@ Additional refusals for the extended methods:
 | widget data edit | target missing, deleted, not a widget or a forward / unchanged | `Bad Request: message can't be edited` (the usual target error when missing) / `Bad Request: message is not modified` |
 | `answerWidgetQuery` | answer over 1024 bytes / unknown, reset or already answered query | `Bad Request: data is too long` / the usual invalid-query error above |
 | `copyMessage`, `copyMessages` | source is a widget | `Bad Request: the message can't be copied` |
+| `copyMessages`, `forwardMessages` | all source IDs are missing or deleted | `Bad Request: there are no messages to forward` |
+| same | after missing IDs are skipped, only pin service messages remain | `Bad Request: messages can't be forwarded` |
+| `copyMessage`, `forwardMessage` | source is a pin service message | `Bad Request: the message can't be copied` / `Bad Request: the message can't be forwarded` |
 
 The stand checks copied text length with `BUTTON_COPY_TEXT_INVALID`. Certificate decoding failures currently use `Bad Request: invalid certificate` rather than OpenSSL's platform-specific diagnostic; this is a deliberate validation approximation. Delivery/network diagnostics come from Go's HTTP client. Advanced parameters not listed here are recorded without affecting state.
 
@@ -351,7 +367,7 @@ The stand checks copied text length with `BUTTON_COPY_TEXT_INVALID`. Certificate
 - Inline games/stickers, rich input content, cache behavior, pagination buttons and query timeouts are not modelled. `cache_time`, `is_personal`, `next_offset` and the inline results button are only recorded. Inline widget message content and widget previews are not implemented.
 - Widget wallet cards, `sign_data` and `sent_transaction` queries are not modelled; only `type: {"type":"data"}` is produced. The chat page uses browser JavaScript rather than QuickJS and does not enforce Telegram's full widget DOM/CSS profile or Web Storage.
 - Payments go no further than a bot can see: a payment provider, shipping, order info and `order_info` on the pre-checkout query and the payment are not modelled, `shipping_query` is never sent, and a charge can only be taken or returned - never left pending. `is_ephemeral` of a command is kept but a message is never ephemeral.
-- Media thumbnails, codec validation, live locations, full Telegram membership/permission enforcement and service-message copy restrictions other than invoices, chat rename service messages or forum topic creation messages are not modelled. Inline media edits currently resolve uploads as ordinary edits; Telegram permits only existing ids and URLs for inline targets.
+- Media thumbnails, codec validation, live locations, full Telegram membership/permission enforcement and service-message copy restrictions other than invoices, pin service messages, chat rename service messages or forum topic creation messages are not modelled. Inline media edits currently resolve uploads as ordinary edits; Telegram permits only existing ids and URLs for inline targets.
 - Formatting: `parse_mode` is not parsed, so `can't parse entities` never happens on its own. Schedule a fault with `contains` to see it ([sim-api.md](sim-api.md#faults)).
 - Reply keyboards support ordinary text buttons. Contact/location/poll requests and other special button actions are not simulated. `selective` is retained but not scoped to individual group members; the menu and ForceReply request are chat-wide.
 - Rate limits are not enforced. A `429` happens only when a fault is scheduled.

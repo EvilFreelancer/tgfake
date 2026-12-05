@@ -24,6 +24,14 @@ func (s *Server) MigrateChat(in ChatMigration) (int, int, error) {
 	}
 	newChat := s.ensureChatLocked(in.NewChatID, "supergroup", old.title, nil)
 	newChat.info = cloneMap(old.info)
+	// The upgraded supergroup mints its own message ids, so a configured
+	// pinned_message of the basic group names an id in the old space that
+	// resolves to an unrelated message here (the migration service message is
+	// id 1). The old transcript and its live pins are not copied, so the new
+	// supergroup starts unpinned rather than advertising an unremovable pin.
+	delete(newChat.info, "pinned_message")
+	delete(old.info, "username")
+	newChat.pinsTouched = old.pinsTouched
 	newChat.info["id"], newChat.info["type"] = in.NewChatID, "supergroup"
 	newChat.members = map[int64]map[string]any{}
 	for id, member := range old.members {

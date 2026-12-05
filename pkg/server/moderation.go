@@ -472,14 +472,11 @@ func expireMemberLocked(chat *chatState, userID int64, now time.Time) {
 	}
 	switch member["status"] {
 	case "restricted":
-		// TDLib DialogParticipant.cpp:595-604 keeps the membership
-		// distinction when a restriction expires: a restricted member
-		// becomes a plain member, a restricted non-member becomes left.
+		status := "member"
 		if member["is_member"] == false {
-			chat.members[userID] = map[string]any{"status": "left", "user": member["user"]}
-		} else {
-			chat.members[userID] = map[string]any{"status": "member", "user": member["user"]}
+			status = "left"
 		}
+		chat.members[userID] = map[string]any{"status": status, "user": member["user"]}
 	case "kicked":
 		chat.members[userID] = map[string]any{"status": "left", "user": member["user"]}
 	}

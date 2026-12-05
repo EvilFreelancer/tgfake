@@ -298,6 +298,24 @@ func (s *Server) chatInformation(w http.ResponseWriter, method string, params ur
 				for key, value := range chat.info {
 					info[key] = value
 				}
+				// Live pin state wins over a configured pinned_message the
+				// way ChatFullInfo carries the pin the chat actually has:
+				// once the bot pinned or unpinned anything, the configured
+				// value no longer applies.
+				if chat.pinsTouched || len(chat.pinned) > 0 {
+					delete(info, "pinned_message")
+					if len(chat.pinned) > 0 {
+						if stored := chat.byID[chat.latestPinID()]; stored != nil && !stored.deleted {
+							raw, _ := json.Marshal(stored.quoted())
+							var pinned map[string]any
+							dec := json.NewDecoder(bytes.NewReader(raw))
+							dec.UseNumber()
+							if dec.Decode(&pinned) == nil {
+								info["pinned_message"] = pinned
+							}
+						}
+					}
+				}
 				if info["accent_color_id"] == nil {
 					info["accent_color_id"] = 0
 				}
@@ -363,7 +381,11 @@ func (s *Server) simConfigureChat(w http.ResponseWriter, req *http.Request) {
 }
 
 // chatByUsernameLocked resolves an @username to a configured group or
-// channel, the chats Telegram finds by a public username. Caller holds s.mu.
+// channel, the chats Telegram finds by a public username. A chat recorded as
+// a migration source never answers to a username: MigrateChat moves it to the
+// upgraded supergroup, and ConfigureChat can restore it on the source, so
+// relying on the cleared field alone would let both chats claim the username
+// and make the scan's result depend on map order. Caller holds s.mu.
 func (s *Server) chatByUsernameLocked(ref string) (int64, bool) {
 	if !strings.HasPrefix(ref, "@") {
 		return 0, false
@@ -376,7 +398,10 @@ func (s *Server) chatByUsernameLocked(ref string) (int64, bool) {
 		return 0, false
 	}
 	for _, chat := range s.chats {
-		if chat.typ != "private" && strings.EqualFold(stringOf(chat.info["username"]), name) {
+		if chat.typ == "private" || s.migrations[chat.id] != 0 {
+			continue
+		}
+		if strings.EqualFold(stringOf(chat.info["username"]), name) {
 			return chat.id, true
 		}
 	}

@@ -29,6 +29,11 @@ type chatState struct {
 	callbacks      []CallbackAnswer
 	info           map[string]any
 	members        map[int64]map[string]any
+	// pinned lists pinned message ids; selection uses message sending order.
+	// pinsTouched marks that live pin state exists, so getChat stops
+	// showing a configured pinned_message the bot never pinned.
+	pinned      []int
+	pinsTouched bool
 }
 
 // storedMessage is a message plus what the transcript view wants to know
@@ -144,6 +149,7 @@ func (c *chatState) appendLocked(msg *botapi.Message, fromBot bool, parseMode st
 func (m *storedMessage) clone() *botapi.Message {
 	out := m.msg
 	out.From = copyPointer(m.msg.From)
+	out.SenderChat = copyPointer(m.msg.SenderChat)
 	out.Video, out.Animation, out.Audio, out.Voice, out.VideoNote = copyPointer(m.msg.Video), copyPointer(m.msg.Animation), copyPointer(m.msg.Audio), copyPointer(m.msg.Voice), copyPointer(m.msg.VideoNote)
 	out.Location, out.Contact, out.Venue, out.WebAppData = copyPointer(m.msg.Location), copyPointer(m.msg.Contact), copyPointer(m.msg.Venue), copyPointer(m.msg.WebAppData)
 	out.ForumTopicCreated = copyPointer(m.msg.ForumTopicCreated)
@@ -177,6 +183,10 @@ func (m *storedMessage) clone() *botapi.Message {
 		q.ForumTopicCreated = copyPointer(q.ForumTopicCreated)
 		out.ReplyToMessage = &q
 	}
+	if m.msg.PinnedMessage != nil {
+		q := *m.msg.PinnedMessage
+		out.PinnedMessage = &q
+	}
 	out.Entities = append([]botapi.MessageEntity(nil), m.msg.Entities...)
 	out.CaptionEntities = append([]botapi.MessageEntity(nil), m.msg.CaptionEntities...)
 	out.Photo = append([]botapi.PhotoSize(nil), m.msg.Photo...)
@@ -200,6 +210,19 @@ func copyPointer[T any](value *T) *T {
 func (m *storedMessage) quoted() *botapi.Message {
 	q := m.clone()
 	q.ReplyToMessage = nil
+	return q
+}
+
+// Resolve a pin service message's reference for this new reply only. The
+// stored service message and already queued updates keep their snapshots.
+func (c *chatState) replyQuoteLocked(m *storedMessage) *botapi.Message {
+	q := m.quoted()
+	if pin := q.PinnedMessage; pin != nil {
+		q.PinnedMessage = nil
+		if target := c.byID[pin.MessageID]; target != nil && !target.deleted {
+			q.PinnedMessage = target.quoted()
+		}
+	}
 	return q
 }
 
@@ -294,6 +317,7 @@ type MessageView struct {
 	HasProtectedContent   bool                            `json:"has_protected_content,omitempty"`
 	ParseMode             string                          `json:"parse_mode,omitempty"`
 	ReplyToMessageID      int                             `json:"reply_to_message_id,omitempty"`
+	PinnedMessageID       int                             `json:"pinned_message_id,omitempty"`
 	ForumTopicCreated     *botapi.ForumTopicCreated       `json:"forum_topic_created,omitempty"`
 	MessageThreadID       int                             `json:"message_thread_id,omitempty"`
 	IsTopicMessage        bool                            `json:"is_topic_message,omitempty"`
@@ -405,6 +429,9 @@ func (c *chatState) view(now time.Time) ChatView {
 		}
 		if m.msg.ReplyToMessage != nil {
 			mv.ReplyToMessageID = m.msg.ReplyToMessage.MessageID
+		}
+		if wire.PinnedMessage != nil {
+			mv.PinnedMessageID = wire.PinnedMessage.MessageID
 		}
 		if m.msg.ReplyMarkup != nil {
 			mv.Keyboard = m.clone().ReplyMarkup.InlineKeyboard
@@ -528,6 +555,8 @@ func (v ChatView) Text() string {
 			sb.WriteString("[contact " + m.Contact.FirstName + "] " + m.Contact.PhoneNumber)
 		case m.WebAppData != nil:
 			sb.WriteString("[web_app_data " + m.WebAppData.ButtonText + "] " + m.WebAppData.Data)
+		case m.PinnedMessageID != 0:
+			sb.WriteString("[pinned #" + itoa(m.PinnedMessageID) + "]")
 		case m.NewChatTitle != "":
 			sb.WriteString("[chat title changed: " + m.NewChatTitle + "]")
 		case m.ForumTopicCreated != nil:

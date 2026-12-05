@@ -164,7 +164,7 @@ func (s *Server) injectMessageLocked(in IncomingMessage) (updateID, messageID in
 	}
 	if in.ReplyToMessageID != 0 {
 		if target := chat.byID[in.ReplyToMessageID]; target != nil {
-			msg.ReplyToMessage = target.quoted()
+			msg.ReplyToMessage = chat.replyQuoteLocked(target)
 		}
 	}
 	if chat.forceReply != nil && in.ReplyToMessageID == chat.forceReply.MessageID {

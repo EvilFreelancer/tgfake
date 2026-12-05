@@ -156,7 +156,9 @@ library and its tests; [docs/go.md](docs/go.md) covers the whole Go API.
 `restrictChatMember`, `banChatMember`, `unbanChatMember`,
 `promoteChatMember`, `setChatPermissions`,
 `setChatAdministratorCustomTitle`, `setChatTitle`, `setChatDescription`,
-`approveChatJoinRequest` and `declineChatJoinRequest`. The simulation side adds `POST /sim/member`,
+`approveChatJoinRequest`, `declineChatJoinRequest`, `pinChatMessage`,
+`unpinChatMessage` and `unpinAllChatMessages`. The simulation side adds
+`POST /sim/member`,
 `/sim/join-request`, `/sim/message/edit`, `/sim/reaction` and
 `/sim/chat/migrate`; `GET /sim/clock`, `POST /sim/clock/advance` and
 `POST /sim/clock/set` make dates and expiry deterministic. `/sim/message`

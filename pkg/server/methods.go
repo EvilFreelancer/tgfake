@@ -52,7 +52,16 @@ func (s *Server) serveBotAPI(w http.ResponseWriter, r *http.Request) {
 		s.token = token
 		s.mu.Unlock()
 	}
-	if chatID, ok := chatIDOf(params); ok {
+	var chatID int64
+	var numeric bool
+	switch strings.ToLower(method) {
+	case "pinchatmessage", "unpinchatmessage", "unpinallchatmessages":
+		chatID = pinInteger[int64](params.Get("chat_id"))
+		numeric = chatID != 0
+	default:
+		chatID, numeric = chatIDOf(params)
+	}
+	if numeric {
 		s.mu.Lock()
 		migrateTo := s.migrations[chatID]
 		s.mu.Unlock()
@@ -115,6 +124,8 @@ func (s *Server) serveBotAPI(w http.ResponseWriter, r *http.Request) {
 		s.chatInformation(w, method, params)
 	case "restrictchatmember", "banchatmember", "unbanchatmember", "promotechatmember", "setchatpermissions", "setchatadministratorcustomtitle":
 		s.moderateChat(w, method, params)
+	case "pinchatmessage", "unpinchatmessage", "unpinallchatmessages":
+		s.moderatePins(w, method, params, chatID)
 	case "setchattitle", "setchatdescription":
 		s.setChatInfo(w, method, params)
 	case "approvechatjoinrequest", "declinechatjoinrequest":
@@ -665,7 +676,7 @@ func replyTargetLocked(chat *chatState, params url.Values) (*botapi.Message, str
 		}
 		return nil, "Bad Request: message to be replied not found"
 	}
-	return target.quoted(), ""
+	return chat.replyQuoteLocked(target), ""
 }
 
 // inlineKeyboardNotArray is what Telegram answers when reply_markup names

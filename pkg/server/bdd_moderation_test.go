@@ -32,6 +32,88 @@ func TestModerationFeature(t *testing.T) {
 	suite := godog.TestSuite{
 		Name: "Chat moderation",
 		ScenarioInitializer: func(sc *godog.ScenarioContext) {
+			messageOf := map[int64]int{}
+			configure := func(botRights map[string]any) {
+				s = newStand(t, Options{BotID: 7001})
+				admin := map[string]any{"status": "administrator", "user": map[string]any{"id": int64(7001), "is_bot": true, "first_name": "tgfake"}, "can_restrict_members": true, "can_promote_members": true}
+				for key, value := range botRights {
+					admin[key] = value
+				}
+				if err := s.fake.ConfigureChat(ChatConfiguration{
+					Chat: botapi.ChatFullInfo{"id": int64(-100), "type": "supergroup", "title": "mods"},
+					Members: []botapi.ChatMember{
+						admin,
+						{"status": "member", "user": map[string]any{"id": int64(42), "first_name": "Bob"}},
+					},
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sc.Given(`^a supergroup the bot administers with the right to pin$`, func() {
+				configure(map[string]any{"can_pin_messages": true})
+			})
+			sc.When(`^member (\d+) sends the message "([^"]+)"$`, func(userID int64, text string) {
+				code, body := s.sim("POST", "/sim/message", map[string]any{
+					"chat_id": -100, "chat_type": "supergroup", "user_id": userID, "text": text,
+				})
+				if code != http.StatusOK {
+					t.Fatalf("message: %d %v", code, body)
+				}
+				id, _ := body["message_id"].(float64)
+				messageOf[userID] = int(id)
+			})
+			sc.When(`^the bot pins the message of member (\d+)$`, func(userID int64) {
+				lastStatus, lastBody = s.call("pinChatMessage", url.Values{
+					"chat_id": {"-100"}, "message_id": {fmt.Sprint(messageOf[userID])},
+				})
+				if lastStatus != http.StatusOK {
+					t.Fatalf("pin: %d %v", lastStatus, lastBody)
+				}
+			})
+			sc.When(`^the bot unpins the message of member (\d+)$`, func(userID int64) {
+				lastStatus, lastBody = s.call("unpinChatMessage", url.Values{
+					"chat_id": {"-100"}, "message_id": {fmt.Sprint(messageOf[userID])},
+				})
+				if lastStatus != http.StatusOK {
+					t.Fatalf("unpin: %d %v", lastStatus, lastBody)
+				}
+			})
+			sc.Then(`^the bot's next poll carries the pinned message service message$`, func() error {
+				_, body := s.call("getUpdates", nil)
+				batch := updates(t, body)
+				for _, u := range batch {
+					msg, _ := u["message"].(map[string]any)
+					if msg == nil {
+						continue
+					}
+					if pinned, _ := msg["pinned_message"].(map[string]any); pinned != nil {
+						if pinned["text"] != "important" {
+							return fmt.Errorf("pinned_message quotes %v", pinned)
+						}
+						return nil
+					}
+				}
+				return fmt.Errorf("no pinned_message service message in %v", batch)
+			})
+			sc.Then(`^getChat shows the message of member (\d+) as pinned$`, func(userID int64) error {
+				_, body := s.call("getChat", url.Values{"chat_id": {"-100"}})
+				chat := result(t, body)
+				pinned, _ := chat["pinned_message"].(map[string]any)
+				if pinned == nil {
+					return fmt.Errorf("getChat carries no pinned_message: %v", chat)
+				}
+				if id, _ := pinned["message_id"].(float64); int(id) != messageOf[userID] {
+					return fmt.Errorf("pinned_message id %v, want %d", pinned["message_id"], messageOf[userID])
+				}
+				return nil
+			})
+			sc.Then(`^getChat shows no pinned message$`, func() error {
+				_, body := s.call("getChat", url.Values{"chat_id": {"-100"}})
+				if chat := result(t, body); chat["pinned_message"] != nil {
+					return fmt.Errorf("getChat still carries pinned_message: %v", chat["pinned_message"])
+				}
+				return nil
+			})
 			sc.Given(`^a supergroup the bot administers$`, func() {
 				s = newStand(t, Options{BotID: 7001})
 				if err := s.fake.ConfigureChat(ChatConfiguration{
