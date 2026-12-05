@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -30,12 +31,20 @@ func (s *Server) serveBotAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	method = strings.TrimSuffix(method, "/")
-	params := parseParams(r)
+	params, parseStatus := parseParams(r, chatInfoField(strings.ToLower(method)))
 	if r.MultipartForm != nil {
 		defer func() { _ = r.MultipartForm.RemoveAll() }()
 	}
 	if s.opts.Token != "" && token != s.opts.Token {
 		s.writeError(w, method, params, http.StatusUnauthorized, "Unauthorized", 0)
+		return
+	}
+	if parseStatus != 0 {
+		description := http.StatusText(parseStatus)
+		if parseStatus == http.StatusRequestEntityTooLarge {
+			description = "Request Entity Too Large: too many parameters"
+		}
+		s.writeError(w, method, params, parseStatus, description, 0)
 		return
 	}
 	if s.opts.Token == "" {
@@ -142,32 +151,48 @@ func (s *Server) serveBotAPI(w http.ResponseWriter, r *http.Request) {
 // form a library encodes reply_markup and rich_message in anyway - or a
 // multipart form, whose file parts stay on the request for the method to
 // read while the fields land in the same values.
-func parseParams(r *http.Request) url.Values {
-	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
-		_ = r.ParseMultipartForm(32 << 20)
-		return r.Form
+func parseParams(r *http.Request, strictUTF8Field string) (url.Values, int) {
+	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if mediaType == "multipart/form-data" {
+		if err := r.ParseMultipartForm(32 << 20); err != nil {
+			return r.Form, http.StatusBadRequest
+		}
+		return r.Form, 0
 	}
-	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
-		out := url.Values{}
-		for k, v := range r.URL.Query() {
-			out[k] = v
+	if mediaType == "application/json" {
+		out, err := url.ParseQuery(r.URL.RawQuery)
+		if err != nil {
+			return out, http.StatusBadRequest
 		}
 		var doc map[string]json.RawMessage
-		body, _ := io.ReadAll(io.LimitReader(r.Body, 4<<20))
-		if json.Unmarshal(body, &doc) == nil {
-			for k, raw := range doc {
-				var str string
-				if json.Unmarshal(raw, &str) == nil {
-					out.Set(k, str)
-				} else {
-					out.Set(k, string(raw))
-				}
+		const maxBody = 4 << 20
+		body, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
+		if len(body) > maxBody {
+			return out, http.StatusRequestEntityTooLarge
+		}
+		if err != nil || json.Unmarshal(body, &doc) != nil || doc == nil {
+			return out, http.StatusBadRequest
+		}
+		for k, raw := range doc {
+			// Unmarshaling into a string would replace malformed bytes with
+			// U+FFFD. Preserve them for the metadata setter's UTF-8 check.
+			if strictUTF8Field != "" && k == strictUTF8Field && !utf8.Valid(raw) {
+				out.Set(k, string(raw))
+				continue
+			}
+			var str string
+			if json.Unmarshal(raw, &str) == nil {
+				out.Set(k, str)
+			} else {
+				out.Set(k, string(raw))
 			}
 		}
-		return out
+		return out, 0
 	}
-	_ = r.ParseForm()
-	return r.Form
+	if err := r.ParseForm(); err != nil {
+		return r.Form, http.StatusBadRequest
+	}
+	return r.Form, 0
 }
 
 func (s *Server) takeFault(method string, params url.Values) *Fault {

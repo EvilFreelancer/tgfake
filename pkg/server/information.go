@@ -368,8 +368,15 @@ func (s *Server) chatByUsernameLocked(ref string) (int64, bool) {
 	if !strings.HasPrefix(ref, "@") {
 		return 0, false
 	}
+	// TDLib's search_public_dialog rejects an empty lookup name before any
+	// comparison, so a bare "@" is a chat not found, never the chat that
+	// happens to carry no username.
+	name := strings.TrimPrefix(ref, "@")
+	if name == "" {
+		return 0, false
+	}
 	for _, chat := range s.chats {
-		if chat.typ != "private" && strings.EqualFold(stringOf(chat.info["username"]), strings.TrimPrefix(ref, "@")) {
+		if chat.typ != "private" && strings.EqualFold(stringOf(chat.info["username"]), name) {
 			return chat.id, true
 		}
 	}
