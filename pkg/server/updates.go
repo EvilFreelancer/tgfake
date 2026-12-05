@@ -164,7 +164,7 @@ func (s *Server) injectMessageLocked(in IncomingMessage) (updateID, messageID in
 	}
 	if in.ReplyToMessageID != 0 {
 		if target := chat.byID[in.ReplyToMessageID]; target != nil {
-			msg.ReplyToMessage = target.quoted()
+			msg.ReplyToMessage = chat.replyQuoteLocked(target)
 		}
 	}
 	if chat.forceReply != nil && in.ReplyToMessageID == chat.forceReply.MessageID {
@@ -355,6 +355,8 @@ func updateKind(u botapi.Update) string {
 		return "chat_join_request"
 	case u.MessageReaction != nil:
 		return "message_reaction"
+	case u.ChannelPost != nil:
+		return "channel_post"
 	case u.EditedMessage != nil:
 		return "edited_message"
 	default:

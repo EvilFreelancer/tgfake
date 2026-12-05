@@ -111,6 +111,7 @@ func (s *Server) relayMessages(w http.ResponseWriter, method string, params url.
 	}
 	s.mu.Lock()
 	source := s.chats[fromID]
+	found := false
 	sources := make([]*storedMessage, 0, len(ids))
 	for _, id := range ids {
 		var message *storedMessage
@@ -128,6 +129,18 @@ func (s *Server) relayMessages(w http.ResponseWriter, method string, params url.
 			problem = "Bad Request: message to " + what + " not found"
 			break
 		}
+		found = true
+		if message.msg.PinnedMessage != nil {
+			if bulk {
+				continue
+			}
+			what := "copied"
+			if forward {
+				what = "forwarded"
+			}
+			problem = "Bad Request: the message can't be " + what
+			break
+		}
 		if forward && message.msg.HasProtectedContent {
 			problem = "Bad Request: message can't be forwarded"
 			break
@@ -142,6 +155,13 @@ func (s *Server) relayMessages(w http.ResponseWriter, method string, params url.
 			break
 		}
 		sources = append(sources, message)
+	}
+	if bulk && len(sources) == 0 && problem == "" {
+		if found {
+			problem = "Bad Request: messages can't be forwarded"
+		} else {
+			problem = "Bad Request: there are no messages to forward"
+		}
 	}
 	if problem != "" {
 		s.mu.Unlock()
