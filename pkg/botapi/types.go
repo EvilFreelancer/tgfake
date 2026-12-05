@@ -423,6 +423,7 @@ type MessageGenerationStopped struct {
 type Update struct {
 	UpdateID                 int                       `json:"update_id"`
 	Message                  *Message                  `json:"message,omitempty"`
+	ChannelPost              *Message                  `json:"channel_post,omitempty"`
 	EditedMessage            *Message                  `json:"edited_message,omitempty"`
 	CallbackQuery            *CallbackQuery            `json:"callback_query,omitempty"`
 	WidgetQuery              *WidgetQuery              `json:"widget_query,omitempty"`

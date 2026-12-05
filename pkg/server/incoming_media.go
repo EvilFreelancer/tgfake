@@ -123,7 +123,7 @@ func (s *Server) InjectMedia(in IncomingMedia) (int, int, error) {
 	}
 	if in.ReplyToMessageID != 0 {
 		if target := chat.byID[in.ReplyToMessageID]; target != nil {
-			message.ReplyToMessage = target.quoted()
+			message.ReplyToMessage = chat.replyQuoteLocked(target)
 		}
 	}
 	attachFile(message, file, nil)
