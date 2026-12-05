@@ -53,6 +53,7 @@ A call is checked in this order: the token (401), then a fault scheduled through
 | `setMyCommands` | `commands`, `scope`, `language_code` | `true`. One list per scope and per language; see [Commands](#commands). |
 | `getMyCommands` | `scope`, `language_code` | The list registered for exactly that scope and language, `[]` when there is none. |
 | `deleteMyCommands` | `scope`, `language_code` | `true`. Forgets that one list; a wider one shows through again. |
+| `createForumTopic` | `chat_id`, `name`, optional `icon_color` and `icon_custom_emoji_id` | The created `ForumTopic`, including its `message_thread_id`. |
 | `sendMessage` | `chat_id`, `text`, `parse_mode`, `reply_markup`, `reply_parameters` or `reply_to_message_id` and `allow_sending_without_reply`, `message_thread_id` | The sent `Message`. |
 | `getFile` | `file_id` | A `File` with `file_path`, downloadable from `/file/bot<token>/<file_path>`. |
 | `sendPhoto` | `chat_id`, `photo` (upload, known file id or URL), `caption`, `parse_mode`, `reply_markup`, reply parameters, `protect_content` | The sent `Message` with one `PhotoSize`. |
@@ -132,7 +133,9 @@ The bot's messages carry `from` as the bot's user. `parse_mode` is recorded and 
 
 **Replies.** A send replies to a message named by `reply_parameters` (`{"message_id": N, "allow_sending_without_reply": true}`) or by the older `reply_to_message_id` with `allow_sending_without_reply=true`. The answer carries `reply_to_message`, the quoted message without its own quote. A reply to a message that is not in the chat, or was deleted, is refused unless `allow_sending_without_reply` is set, in which case the message goes out unthreaded.
 
-**Forum topics.** In a supergroup configured with `is_forum: true` (`POST /sim/chat/configure`), an explicit positive `message_thread_id` selects the topic for `sendMessage`. If the parameter is omitted, a reply via `reply_parameters.message_id` inherits the topic of the message it replies to. If neither supplies a topic, the message goes to General and carries neither topic field. A topic message carries both `message_thread_id` and `is_topic_message: true`. Both fields are preserved in `editMessageText` results, in `callback_query.message` when a button is pressed, and in the `GET /sim/chat/{id}` snapshot. Outside forum supergroups, `sendMessage` ignores the topic. Topics are not created or checked: any positive thread ID is accepted. Other send methods do not read `message_thread_id` yet.
+**Forum topics.** `createForumTopic` requires a configured forum supergroup and a bot that is either the creator or an administrator with `can_manage_topics: true`. Names need not be unique. The creation service message opens the thread: its `message_id` is the returned `message_thread_id`. It carries `forum_topic_created` instead of message text and appears in the transcript and `message` updates. It cannot be copied or forwarded; bulk relays skip it. The stand uses blue (`0x6FB9F0`) when no color is supplied.
+
+In a supergroup configured with `is_forum: true` (`POST /sim/chat/configure`), an explicit positive `message_thread_id` selects the topic for `sendMessage`. If the parameter is omitted, a reply via `reply_parameters.message_id` inherits the topic of the message it replies to. If neither supplies a topic, the message goes to General and carries neither topic field. A topic message carries both `message_thread_id` and `is_topic_message: true`. Both fields are preserved in `editMessageText` results, in `callback_query.message` when a button is pressed, and in the `GET /sim/chat/{id}` snapshot. Outside forum supergroups, `sendMessage` ignores the topic. For fixtures, `sendMessage` still accepts any positive thread ID without a prior creation. Other send methods do not read `message_thread_id` yet.
 
 **Keyboards.** An inline keyboard is kept on the message. A reply keyboard, `remove_keyboard` and `force_reply` change the chat instead, as [Reply keyboards and requested replies](#reply-keyboards-and-requested-replies) describes, and a message that carries one of them cannot be edited (`Bad Request: message can't be edited`), as in Telegram. An empty `inline_keyboard` array or a value that is not a JSON object is accepted and dropped. Text, media, contact/location and rich messages keep keyboards under the same rules. A button must have exactly one action: `callback_data`, `url`, `web_app`, `switch_inline_query`, `switch_inline_query_current_chat`, `copy_text` or `pay`. Switch buttons open inline search on the chat page; copy buttons use the browser clipboard. `web_app` buttons are covered in [mini-apps.md](mini-apps.md). A `pay` button is the "Pay" button of an invoice: an invoice is sent with a keyboard that leads with one (`Bad Request: REPLY_MARKUP_BUY_EMPTY` when it has none or the markup is a reply keyboard, `remove_keyboard` or `force_reply`, `Bad Request: BUTTON_POS_INVALID` when it has one elsewhere), while any other message, and any edit of a keyboard, an invoice's included, refuses one with `Bad Request: BUTTON_TYPE_INVALID`.
 
@@ -218,7 +221,7 @@ The person pays an invoice with `POST /sim/invoice/pay`, which queues a `pre_che
 
 ## Strict where Telegram is strict
 
-The stand refuses what api.telegram.org refuses, with the HTTP status as `error_code` and the description in Telegram's wording, so the mistake shows up in the test and not in a user's chat. Every refusal is a 400 unless stated otherwise. One rule is stricter than Telegram on purpose: a button with more than one action, which Telegram reads as its first, is refused so an ambiguous keyboard never passes.
+The stand refuses what api.telegram.org refuses, with the HTTP status as `error_code` and the description in Telegram's wording, so the mistake shows up in the test and not in a user's chat. Every refusal is a 400 unless stated otherwise. For keyboards, a button with more than one action, which Telegram reads as its first, is refused so an ambiguous keyboard never passes.
 
 | Call | Refused when | Description |
 |------|--------------|-------------|
@@ -226,6 +229,11 @@ The stand refuses what api.telegram.org refuses, with the HTTP status as `error_
 | a `/file/bot<token>/` download | the token is not the one of `--token` (404) | `Not Found` |
 | any method the stand does not serve | always (404) | `Not Found: method not found` |
 | a path that is not `/bot<token>/<method>` | always (404) | `Not Found` |
+| `createForumTopic` | `chat_id` is empty / chat is unknown | `Bad Request: chat_id is empty` / `Bad Request: chat not found` |
+| same | chat is not a configured forum supergroup | `Bad Request: the chat is not a forum` |
+| same | bot lacks topic management rights | `Bad Request: not enough rights to create a topic` |
+| same | trimmed name is empty / exceeds 128 Unicode characters | `Bad Request: name must be non-empty` / `Bad Request: topic name is too long` (the stand rejects rather than truncating to enforce the documented limit) |
+| same | supplied color is not one of the [six documented colors](https://core.telegram.org/bots/api#createforumtopic) | `Bad Request: invalid icon color specified` |
 | `getUpdates` | `allowed_updates` is not a JSON array | `Bad Request: can't parse allowed_updates JSON array` |
 | `setMyCommands` | `commands` is not JSON / not an array | `Bad Request: can't parse commands JSON object` / `Bad Request: expected an Array of BotCommand` |
 | same | a command is not an object, or has no `command` or `description` | `Bad Request: can't parse BotCommand: expected an Object` / `...: Can't find field "command"` / `...: Can't find field "description"` |
@@ -323,12 +331,12 @@ The stand checks copied text length with `BUTTON_COPY_TEXT_INVALID`. Certificate
 
 ## Not implemented
 
-- Methods outside the [table above](#methods) answer `404` with `Not Found: method not found`, including stickers, polls, live photos, games and forum topics.
+- Methods outside the [table above](#methods) answer `404` with `Not Found: method not found`, including stickers, polls, live photos, games and forum topic methods other than `createForumTopic`. Private-chat topics are not supported.
 - Incoming location/contact messages, `edited_message`, `channel_post`, membership and reaction updates are not injected. Chat configuration changes no update queue.
 - Inline games/stickers, rich input content, cache behavior, pagination buttons and query timeouts are not modelled. `cache_time`, `is_personal`, `next_offset` and the inline results button are only recorded. Inline widget message content and widget previews are not implemented.
 - Widget wallet cards, `sign_data` and `sent_transaction` queries are not modelled; only `type: {"type":"data"}` is produced. The chat page uses browser JavaScript rather than QuickJS and does not enforce Telegram's full widget DOM/CSS profile or Web Storage.
 - Payments go no further than a bot can see: a payment provider, shipping, order info and `order_info` on the pre-checkout query and the payment are not modelled, `shipping_query` is never sent, and a charge can only be taken or returned - never left pending. `is_ephemeral` of a command is kept but a message is never ephemeral.
-- Media thumbnails, codec validation, live locations, full Telegram membership/permission enforcement and service-message copy restrictions other than an invoice's are not modelled. Inline media edits currently resolve uploads as ordinary edits; Telegram permits only existing ids and URLs for inline targets.
+- Media thumbnails, codec validation, live locations, full Telegram membership/permission enforcement and service-message copy restrictions other than an invoice's or a forum topic creation message's are not modelled. Inline media edits currently resolve uploads as ordinary edits; Telegram permits only existing ids and URLs for inline targets.
 - Formatting: `parse_mode` is not parsed, so `can't parse entities` never happens on its own. Schedule a fault with `contains` to see it ([sim-api.md](sim-api.md#faults)).
 - Reply keyboards support ordinary text buttons. Contact/location/poll requests and other special button actions are not simulated. `selective` is retained but not scoped to individual group members; the menu and ForceReply request are chat-wide.
 - Rate limits are not enforced. A `429` happens only when a fault is scheduled.

@@ -325,6 +325,21 @@ type SharedWidgetQuery struct {
 	WidgetID string          `json:"widget_id"`
 }
 
+// ForumTopic identifies a topic returned by createForumTopic.
+type ForumTopic struct {
+	MessageThreadID   int    `json:"message_thread_id"`
+	Name              string `json:"name"`
+	IconColor         int    `json:"icon_color"`
+	IconCustomEmojiID string `json:"icon_custom_emoji_id,omitempty"`
+}
+
+// ForumTopicCreated is the service payload at the start of a topic.
+type ForumTopicCreated struct {
+	Name              string `json:"name"`
+	IconColor         int    `json:"icon_color"`
+	IconCustomEmojiID string `json:"icon_custom_emoji_id,omitempty"`
+}
+
 // Message mirrors the subset of the Bot API Message object a bot reads
 // and writes.
 type Message struct {
@@ -333,6 +348,7 @@ type Message struct {
 	SenderChat            *Chat                 `json:"sender_chat,omitempty"`
 	Chat                  Chat                  `json:"chat"`
 	Date                  int64                 `json:"date"`
+	ForumTopicCreated     *ForumTopicCreated    `json:"forum_topic_created,omitempty"`
 	MessageThreadID       int                   `json:"message_thread_id,omitempty"`
 	IsTopicMessage        bool                  `json:"is_topic_message,omitempty"`
 	EditDate              int64                 `json:"edit_date,omitempty"`

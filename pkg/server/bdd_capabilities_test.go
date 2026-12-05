@@ -19,6 +19,38 @@ func TestBotCapabilitiesFeature(t *testing.T) {
 	suite := godog.TestSuite{Name: "Ordinary bots and Mini Apps", ScenarioInitializer: func(sc *godog.ScenarioContext) {
 		var stand *stand
 		var fileID, queryID, preparedID string
+		var thread string
+		sc.Given(`^a forum where the bot can manage topics$`, func() {
+			stand = newStand(t, Options{})
+			configureTopicChat(t, stand, -100, "supergroup", true, "administrator", true)
+		})
+		sc.When(`^the bot creates the Support topic$`, func() error {
+			status, body := stand.call("createForumTopic", url.Values{"chat_id": {"-100"}, "name": {"Support"}})
+			if status != 200 {
+				return fmt.Errorf("create: %d %v", status, body)
+			}
+			thread = fmt.Sprint(result(t, body)["message_thread_id"])
+			return nil
+		})
+		sc.When(`^the bot posts a welcome in the returned thread$`, func() error {
+			status, body := stand.call("sendMessage", url.Values{"chat_id": {"-100"}, "message_thread_id": {thread}, "text": {"Welcome"}})
+			if status != 200 {
+				return fmt.Errorf("send: %d %v", status, body)
+			}
+			return nil
+		})
+		sc.Then(`^the transcript shows the topic creation and welcome in that thread$`, func() error {
+			v := stand.fake.Chat(-100)
+			if len(v.Messages) != 2 || !strings.Contains(v.Text(), "[topic created: Support]") || v.Messages[1].Text != "Welcome" {
+				return fmt.Errorf("transcript: %s", v.Text())
+			}
+			for _, m := range v.Messages {
+				if !m.IsTopicMessage || fmt.Sprint(m.MessageThreadID) != thread {
+					return fmt.Errorf("wrong thread: %+v", m)
+				}
+			}
+			return nil
+		})
 		var delivered chan map[string]any
 		sc.Given(`^a stand with inline mode enabled$`, func() { stand = newStand(t, Options{Token: "123456:TOKEN", InlineMode: true}) })
 		sc.When(`^the bot uploads a document containing notes$`, func() error {

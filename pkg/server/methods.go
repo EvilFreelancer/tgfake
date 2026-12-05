@@ -68,6 +68,8 @@ func (s *Server) serveBotAPI(w http.ResponseWriter, r *http.Request) {
 		s.getMyCommands(w, method, params)
 	case "deletemycommands":
 		s.deleteMyCommands(w, method, params)
+	case "createforumtopic":
+		s.createForumTopic(w, method, params)
 	case "sendmessage":
 		s.sendMessage(w, method, params)
 	case "sendphoto":
