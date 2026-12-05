@@ -88,7 +88,7 @@ The outbox records every call when the stand answers it, refused ones included, 
 - `FindButton(label string) (messageID int, data string, ok bool)` finds a button by its visible text: the newest message that is not deleted and shows it wins, and a `✓ ` prefix is ignored on both sides. It returns the message and the button's `callback_data`.
 - `Text() string` renders the transcript as plain lines, the text format of [sim-api.md](sim-api.md#the-text-format).
 
-A `MessageView` has `MessageID`, `From` (`"bot"` or `"user"`), `Username`, `Text`, `Caption`, `Photo`, `Document`, `Video`, `Audio`, `Voice`, `Animation`, `VideoNote` (`*FileView`), `Widget`, `WidgetAllowQueries`, `WidgetForward`, `ShowCaptionAboveMedia`, `Location`, `Venue`, `Contact`, `WebAppData`, `MediaGroupID`, `ForwardOrigin`, `ParseMode`, `ReplyToMessageID`, `Edited`, `Deleted`, `Rich` and `Keyboard`. A `Call` has `Seq`, `At`, `Method`, `Params` (the first value of each parameter), `Status` and `Response` (the raw JSON answered).
+A `MessageView` has `MessageID`, `From` (`"bot"` or `"user"`), `Username`, `Text`, `Caption`, `Photo`, `Document`, `Video`, `Audio`, `Voice`, `Animation`, `VideoNote` (`*FileView`), `Widget`, `WidgetAllowQueries`, `WidgetForward`, `ShowCaptionAboveMedia`, `Location`, `Venue`, `Contact`, `WebAppData`, `MediaGroupID`, `ForwardOrigin`, `ParseMode`, `ReplyToMessageID`, `PinnedMessageID` (the target of a pin service message), `Edited`, `Deleted`, `Rich` and `Keyboard`. A `Call` has `Seq`, `At`, `Method`, `Params` (the first value of each parameter), `Status` and `Response` (the raw JSON answered).
 
 ### Faults
 

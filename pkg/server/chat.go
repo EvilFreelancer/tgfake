@@ -29,7 +29,7 @@ type chatState struct {
 	callbacks      []CallbackAnswer
 	info           map[string]any
 	members        map[int64]map[string]any
-	// pinned lists the pinned message ids in the order they were pinned;
+	// pinned lists pinned message ids; selection uses message sending order.
 	// pinsTouched marks that live pin state exists, so getChat stops
 	// showing a configured pinned_message the bot never pinned.
 	pinned      []int
@@ -144,6 +144,7 @@ func (c *chatState) appendLocked(msg *botapi.Message, fromBot bool, parseMode st
 func (m *storedMessage) clone() *botapi.Message {
 	out := m.msg
 	out.From = copyPointer(m.msg.From)
+	out.SenderChat = copyPointer(m.msg.SenderChat)
 	out.Video, out.Animation, out.Audio, out.Voice, out.VideoNote = copyPointer(m.msg.Video), copyPointer(m.msg.Animation), copyPointer(m.msg.Audio), copyPointer(m.msg.Voice), copyPointer(m.msg.VideoNote)
 	out.Location, out.Contact, out.Venue, out.WebAppData = copyPointer(m.msg.Location), copyPointer(m.msg.Contact), copyPointer(m.msg.Venue), copyPointer(m.msg.WebAppData)
 	out.Widget = copyPointer(m.msg.Widget)
@@ -202,6 +203,19 @@ func copyPointer[T any](value *T) *T {
 func (m *storedMessage) quoted() *botapi.Message {
 	q := m.clone()
 	q.ReplyToMessage = nil
+	return q
+}
+
+// Resolve a pin service message's reference for this new reply only. The
+// stored service message and already queued updates keep their snapshots.
+func (c *chatState) replyQuoteLocked(m *storedMessage) *botapi.Message {
+	q := m.quoted()
+	if pin := q.PinnedMessage; pin != nil {
+		q.PinnedMessage = nil
+		if target := c.byID[pin.MessageID]; target != nil && !target.deleted {
+			q.PinnedMessage = target.quoted()
+		}
+	}
 	return q
 }
 

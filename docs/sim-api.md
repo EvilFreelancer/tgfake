@@ -140,7 +140,7 @@ curl -s -X POST $O/sim/inline/choose \
 
 The body is `{"chat":{...},"members":[...]}` using the Bot API shapes of `ChatFullInfo` and `ChatMember`. `chat.id` must be non-zero and `chat.type` one of `private`, `group`, `supergroup`, `channel`. Additional metadata such as `username`, `description` or `permissions` is returned by `getChat`. Member statuses are `creator`, `administrator`, `member`, `restricted`, `left`, `kicked`; each member needs a user with a positive id. Ids and `until_date` are JSON integers, such as the bot's id from `getMe`, or decimal strings; a fractional number is refused. Omitted required boolean fields default to false. The bot is added as a member unless the list explicitly supplies its status.
 
-Configuration replaces metadata and membership, preserves the transcript and creates no update. Incoming messages add a user only if that user has no configured member entry. An invalid configuration changes nothing. The answer is `{"ok":true}`.
+Configuration replaces metadata and membership, preserves the transcript and creates no update. It does not reset live pin state: once a live change overrides `pinned_message`, reconfiguring that field does not restore a fixture pin. Incoming messages add a user only if that user has no configured member entry. An invalid configuration changes nothing. The answer is `{"ok":true}`.
 
 ```bash
 curl -s -X POST $O/sim/chat/configure -d '{"chat":{"id":-100,"type":"supergroup","title":"Test","username":"test_group"},"members":[{"status":"creator","is_anonymous":false,"user":{"id":4242,"is_bot":false,"first_name":"Alice"}},{"status":"administrator","can_manage_topics":true,"user":{"id":7000000001,"is_bot":true}}]}'
@@ -163,14 +163,17 @@ active `allowed_updates` subscription includes it.
 `Bad Request: HIDE_REQUESTER_MISSING`.
 
 `POST /sim/message/edit` accepts `chat_id`, `message_id`, replacement `text`
-and optional `entities`, updates the transcript and queues `edited_message`.
+and optional `entities`, updates the transcript and queues `edited_message`. Editing a pin service message returns 400 with `Bad Request: message can't be edited` and queues no update.
 `POST /sim/reaction` accepts `chat_id`, `message_id`, `user` or `actor_chat`,
 and `old_reaction`/`new_reaction` arrays, then queues `message_reaction`.
 
 `POST /sim/chat/migrate` accepts `chat_id` of a basic group and an unused
 `new_chat_id`. It creates the supergroup, copies members and metadata, and
 queues the old `migrate_to_chat_id` and new `migrate_from_chat_id` service
-messages. Later Bot API calls naming the old group receive Telegram's upgrade
+messages. The old transcript and its live pins are not copied, and a configured
+`pinned_message` of the basic group is dropped rather than carried into the new
+supergroup's own message-id space, where it would name an unrelated message.
+Later Bot API calls naming the old group receive Telegram's upgrade
 error and `parameters.migrate_to_chat_id`.
 
 ## POST /sim/user/profile

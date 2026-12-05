@@ -242,7 +242,11 @@ func expireMemberLocked(chat *chatState, userID int64, now time.Time) {
 	}
 	switch member["status"] {
 	case "restricted":
-		chat.members[userID] = map[string]any{"status": "member", "user": member["user"]}
+		status := "member"
+		if member["is_member"] == false {
+			status = "left"
+		}
+		chat.members[userID] = map[string]any{"status": status, "user": member["user"]}
 	case "kicked":
 		chat.members[userID] = map[string]any{"status": "left", "user": member["user"]}
 	}

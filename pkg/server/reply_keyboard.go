@@ -156,6 +156,12 @@ func isNull(raw json.RawMessage) bool {
 func (c *chatState) deleteLocked(m *storedMessage) {
 	m.deleted = true
 	id := m.msg.MessageID
+	if c.configuredPinID() == id {
+		delete(c.info, "pinned_message")
+		// The chat now has live pin state: the configured pin is gone and a
+		// later ConfigureChat with the same fixture must not resurrect it.
+		c.pinsTouched = true
+	}
 	for i, pinID := range c.pinned {
 		if pinID == id {
 			c.pinned = append(c.pinned[:i], c.pinned[i+1:]...)
