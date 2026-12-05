@@ -282,6 +282,7 @@ type MessageView struct {
 	SuccessfulPayment     *botapi.SuccessfulPayment       `json:"successful_payment,omitempty"`
 	RefundedPayment       *botapi.RefundedPayment         `json:"refunded_payment,omitempty"`
 	MediaGroupID          string                          `json:"media_group_id,omitempty"`
+	NewChatTitle          string                          `json:"new_chat_title,omitempty"`
 	ForwardOrigin         *botapi.MessageOrigin           `json:"forward_origin,omitempty"`
 	HasProtectedContent   bool                            `json:"has_protected_content,omitempty"`
 	ParseMode             string                          `json:"parse_mode,omitempty"`
@@ -384,6 +385,7 @@ func (c *chatState) view(now time.Time) ChatView {
 		wire := m.clone()
 		mv.Widget = wire.Widget
 		mv.Location, mv.Contact, mv.Venue, mv.WebAppData, mv.MediaGroupID, mv.ForwardOrigin = wire.Location, wire.Contact, wire.Venue, wire.WebAppData, wire.MediaGroupID, wire.ForwardOrigin
+		mv.NewChatTitle = wire.NewChatTitle
 		mv.HasProtectedContent = wire.HasProtectedContent
 		mv.MessageThreadID, mv.IsTopicMessage = wire.MessageThreadID, wire.IsTopicMessage
 		mv.Invoice, mv.SuccessfulPayment, mv.RefundedPayment = wire.Invoice, wire.SuccessfulPayment, wire.RefundedPayment
@@ -517,6 +519,8 @@ func (v ChatView) Text() string {
 			sb.WriteString("[contact " + m.Contact.FirstName + "] " + m.Contact.PhoneNumber)
 		case m.WebAppData != nil:
 			sb.WriteString("[web_app_data " + m.WebAppData.ButtonText + "] " + m.WebAppData.Data)
+		case m.NewChatTitle != "":
+			sb.WriteString("[chat title changed: " + m.NewChatTitle + "]")
 		case m.SuccessfulPayment != nil:
 			sb.WriteString("[payment " + itoa(int(m.SuccessfulPayment.TotalAmount)) + " " + m.SuccessfulPayment.Currency + "] " + m.SuccessfulPayment.InvoicePayload)
 		case m.RefundedPayment != nil:

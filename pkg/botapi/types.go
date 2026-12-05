@@ -366,6 +366,7 @@ type Message struct {
 	ReplyMarkup           *InlineKeyboardMarkup `json:"reply_markup,omitempty"`
 	NewChatMembers        []User                `json:"new_chat_members,omitempty"`
 	LeftChatMember        *User                 `json:"left_chat_member,omitempty"`
+	NewChatTitle          string                `json:"new_chat_title,omitempty"`
 	MigrateToChatID       int64                 `json:"migrate_to_chat_id,omitempty"`
 	MigrateFromChatID     int64                 `json:"migrate_from_chat_id,omitempty"`
 }
@@ -422,6 +423,7 @@ type MessageGenerationStopped struct {
 type Update struct {
 	UpdateID                 int                       `json:"update_id"`
 	Message                  *Message                  `json:"message,omitempty"`
+	ChannelPost              *Message                  `json:"channel_post,omitempty"`
 	EditedMessage            *Message                  `json:"edited_message,omitempty"`
 	CallbackQuery            *CallbackQuery            `json:"callback_query,omitempty"`
 	WidgetQuery              *WidgetQuery              `json:"widget_query,omitempty"`
