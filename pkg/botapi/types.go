@@ -22,6 +22,9 @@ type Chat struct {
 	Title     string `json:"title,omitempty"`
 	FirstName string `json:"first_name,omitempty"`
 	Username  string `json:"username,omitempty"`
+	// IsForum says a supergroup has topics enabled, as the Bot API answers
+	// for one.
+	IsForum bool `json:"is_forum,omitempty"`
 }
 
 // MessageEntity marks a span of a message: a bot_command at offset 0 is what

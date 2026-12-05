@@ -107,6 +107,7 @@ func (c *chatState) wire() botapi.Chat {
 	} else {
 		ch.Title = c.title
 		ch.Username = stringOf(c.info["username"])
+		ch.IsForum = c.info["is_forum"] == true
 	}
 	return ch
 }
