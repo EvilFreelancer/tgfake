@@ -164,6 +164,7 @@ active `allowed_updates` subscription includes it.
 
 `POST /sim/message/edit` accepts `chat_id`, `message_id`, replacement `text`
 and optional `entities`, updates the transcript and queues `edited_message`.
+The service message that opened a forum topic cannot be edited here either.
 `POST /sim/reaction` accepts `chat_id`, `message_id`, `user` or `actor_chat`,
 and `old_reaction`/`new_reaction` arrays, then queues `message_reaction`.
 

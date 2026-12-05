@@ -107,6 +107,11 @@ func (c *chatState) wire() botapi.Chat {
 	} else {
 		ch.Title = c.title
 		ch.Username = stringOf(c.info["username"])
+		// The Bot API serializes is_forum for a supergroup, the only type it
+		// reads it for.
+		if c.typ == "supergroup" {
+			ch.IsForum = c.info["is_forum"] == true
+		}
 	}
 	return ch
 }
