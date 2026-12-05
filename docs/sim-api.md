@@ -164,6 +164,7 @@ active `allowed_updates` subscription includes it.
 
 `POST /sim/message/edit` accepts `chat_id`, `message_id`, replacement `text`
 and optional `entities`, updates the transcript and queues `edited_message`.
+The service message that opened a forum topic cannot be edited here either.
 `POST /sim/reaction` accepts `chat_id`, `message_id`, `user` or `actor_chat`,
 and `old_reaction`/`new_reaction` arrays, then queues `message_reaction`.
 
@@ -374,7 +375,7 @@ curl -s $O/sim/chat/4242
 | `callbacks` | Every `answerCallbackQuery` for a tap in this chat: `id`, `text`, `show_alert`. |
 | `menu_button` | The menu button the chat shows: its own, else the bot's ([mini-apps.md](mini-apps.md#the-menu-button)). |
 
-A message has `message_id`; `from`, which is `bot` or `user`; `username` for the person's messages; `text`; `caption`; `photo` or `document` with `file_id`, `name`, `mime_type`, `size` and, for a photo, `width` and `height`; `parse_mode` as the bot sent it; `reply_to_message_id`; `message_thread_id` and `is_topic_message` for a message in a forum topic; the flags `edited`, `deleted` and `rich`; and `keyboard`, the rows of inline buttons. A message of the payment flow carries `invoice`, `successful_payment` or `refunded_payment`. A widget message carries `widget` with its HTML, optional shared `id`, size anchors and current `public_data`/`chat_data`; `widget_allow_queries` and `widget_forward` tell the chat page whether and how it may request, and `show_caption_above_media` places its caption. These are the shapes of [`pkg/botapi`](../pkg/botapi/types.go).
+A message has `message_id`; `from`, which is `bot` or `user`; `username` for the person's messages; `text`; `caption`; `photo` or `document` with `file_id`, `name`, `mime_type`, `size` and, for a photo, `width` and `height`; `parse_mode` as the bot sent it; `reply_to_message_id`; `message_thread_id` and `is_topic_message` for a message in a forum topic; the flags `edited`, `deleted` and `rich`; and `keyboard`, the rows of inline buttons. A topic creation message carries `forum_topic_created` with `name`, `icon_color` and optional `icon_custom_emoji_id`. To find the posts in that topic, match their `message_thread_id` to the creation message's `message_id`. A message of the payment flow carries `invoice`, `successful_payment` or `refunded_payment`. A widget message carries `widget` with its HTML, optional shared `id`, size anchors and current `public_data`/`chat_data`; `widget_allow_queries` and `widget_forward` tell the chat page whether and how it may request, and `show_caption_above_media` places its caption. These are the shapes of [`pkg/botapi`](../pkg/botapi/types.go).
 
 ### The text format
 

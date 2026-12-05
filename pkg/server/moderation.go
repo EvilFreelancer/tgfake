@@ -212,13 +212,22 @@ func (s *Server) moderateChat(w http.ResponseWriter, method string, params url.V
 
 func (s *Server) moderationRightsProblemLocked(chat *chatState, method string) string {
 	bot := chat.members[s.opts.BotID]
-	if bot == nil || (bot["status"] != "administrator" && bot["status"] != "creator") {
+	const topicRightsProblem = "Bad Request: not enough rights to create a topic"
+	if bot["status"] != "creator" && bot["status"] != "administrator" {
+		if method == "createforumtopic" {
+			return topicRightsProblem
+		}
 		return "Bad Request: CHAT_ADMIN_REQUIRED"
 	}
 	if bot["status"] == "creator" {
 		return ""
 	}
 	switch method {
+	case "createforumtopic":
+		if bot["can_manage_topics"] != true {
+			return topicRightsProblem
+		}
+
 	case "restrictchatmember", "banchatmember", "unbanchatmember", "setchatpermissions":
 		if bot["can_restrict_members"] != true {
 			return "Bad Request: not enough rights to restrict/unrestrict chat member"
