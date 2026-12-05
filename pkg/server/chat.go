@@ -1,6 +1,7 @@
 package server
 
 import (
+	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -108,6 +109,20 @@ func (c *chatState) wire() botapi.Chat {
 		ch.Username = stringOf(c.info["username"])
 	}
 	return ch
+}
+
+// placeInTopic marks a forum message with its explicit thread or, when omitted,
+// the thread of the message it replies to.
+func (c *chatState) placeInTopic(msg *botapi.Message, params url.Values) {
+	thread := atoi(params.Get("message_thread_id"))
+	if !params.Has("message_thread_id") && msg.ReplyToMessage != nil {
+		thread = msg.ReplyToMessage.MessageThreadID
+	}
+	if thread <= 0 || c.typ != "supergroup" || c.info["is_forum"] != true {
+		return
+	}
+	msg.MessageThreadID = thread
+	msg.IsTopicMessage = true
 }
 
 // appendLocked numbers a message and stores it. Caller holds s.mu.
@@ -271,6 +286,8 @@ type MessageView struct {
 	HasProtectedContent   bool                            `json:"has_protected_content,omitempty"`
 	ParseMode             string                          `json:"parse_mode,omitempty"`
 	ReplyToMessageID      int                             `json:"reply_to_message_id,omitempty"`
+	MessageThreadID       int                             `json:"message_thread_id,omitempty"`
+	IsTopicMessage        bool                            `json:"is_topic_message,omitempty"`
 	Edited                bool                            `json:"edited"`
 	Deleted               bool                            `json:"deleted"`
 	Rich                  bool                            `json:"rich"`
@@ -368,6 +385,7 @@ func (c *chatState) view(now time.Time) ChatView {
 		mv.Widget = wire.Widget
 		mv.Location, mv.Contact, mv.Venue, mv.WebAppData, mv.MediaGroupID, mv.ForwardOrigin = wire.Location, wire.Contact, wire.Venue, wire.WebAppData, wire.MediaGroupID, wire.ForwardOrigin
 		mv.HasProtectedContent = wire.HasProtectedContent
+		mv.MessageThreadID, mv.IsTopicMessage = wire.MessageThreadID, wire.IsTopicMessage
 		mv.Invoice, mv.SuccessfulPayment, mv.RefundedPayment = wire.Invoice, wire.SuccessfulPayment, wire.RefundedPayment
 		if m.fromBot {
 			mv.From = "bot"
