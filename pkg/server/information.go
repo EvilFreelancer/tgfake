@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -21,30 +22,75 @@ type ChatConfiguration struct {
 }
 
 func cloneMap[T ~map[string]any](value T) T {
-	data, _ := json.Marshal(value)
-	var copied T
-	_ = json.Unmarshal(data, &copied)
+	if value == nil {
+		return nil
+	}
+	copied := make(T, len(value))
+	for k, v := range value {
+		copied[k] = cloneJSONValue(v)
+	}
 	return copied
 }
 
-// integerOf reads an integer id or timestamp, or 0 when value is not one. A
-// JSON number decoded into a map is a float64, which fmt prints in exponent
-// form from 1e6 on (7000000001 as 7.000000001e+09), so a whole float64
-// converts directly; a fractional or out-of-range one is not an integer.
-func integerOf(value any) int64 {
+func cloneJSONValue(value any) any {
 	switch v := value.(type) {
-	case float64:
-		if v != math.Trunc(v) || v < math.MinInt64 || v >= math.MaxInt64 {
-			return 0
+	case nil, bool, string, int, int64, float64, json.Number:
+		return v
+	case map[string]any:
+		return cloneMap(v)
+	case []any:
+		if v == nil {
+			return nil
 		}
-		return int64(v)
-	case json.Number:
-		n, _ := v.Int64()
-		return n
+		out := make([]any, len(v))
+		for i, item := range v {
+			out[i] = cloneJSONValue(item)
+		}
+		return out
+	default:
+		// Typed Go objects supplied by in-process callers use their JSON shape.
+		var out any
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return nil
+		}
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.UseNumber()
+		if dec.Decode(&out) != nil {
+			return nil
+		}
+		return out
 	}
-	n, _ := strconv.ParseInt(fmt.Sprint(value), 10, 64)
-	return n
 }
+
+func parseInteger(value any) (int64, bool) {
+	switch v := value.(type) {
+	case int:
+		return int64(v), true
+	case int64:
+		return v, true
+	case float64:
+		// Beyond this range adjacent integer inputs can round to the same float.
+		if v != math.Trunc(v) || math.Abs(v) >= 1<<53 {
+			return 0, false
+		}
+		return int64(v), true
+	case json.Number:
+		return parseInteger(v.String())
+	case string:
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			return 0, false
+		}
+		return n, true
+	default:
+		return 0, false
+	}
+}
+
+// integerOf returns zero for invalid input where zero is already a sentinel.
+func integerOf(value any) int64 { n, _ := parseInteger(value); return n }
+
 func stringOf(value any) string {
 	if value == nil {
 		return ""
@@ -68,16 +114,24 @@ func (s *Server) ConfigureChat(in ChatConfiguration) error {
 	for _, member := range in.Members {
 		copied := cloneMap(member)
 		user, ok := copied["user"].(map[string]any)
-		if !ok || integerOf(user["id"]) <= 0 {
+		userID := integerOf(user["id"])
+		if !ok || userID <= 0 {
 			return fmt.Errorf("member requires a user with a positive id")
 		}
 		status := stringOf(copied["status"])
-		user["id"] = integerOf(user["id"])
+		user["id"] = userID
 		if user["first_name"] == nil {
 			user["first_name"] = defaultFirstName
 		}
 		if user["is_bot"] == nil {
 			user["is_bot"] = false
+		}
+		if value, present := copied["until_date"]; present {
+			until, ok := parseInteger(value)
+			if !ok {
+				return fmt.Errorf("member requires an integer until_date")
+			}
+			copied["until_date"] = until
 		}
 		switch status {
 		case "member", "left":
@@ -100,12 +154,12 @@ func (s *Server) ConfigureChat(in ChatConfiguration) error {
 				}
 			}
 			if copied["until_date"] == nil {
-				copied["until_date"] = float64(0)
+				copied["until_date"] = int64(0)
 			}
 		default:
 			return fmt.Errorf("unsupported chat member status %q", status)
 		}
-		members[integerOf(user["id"])] = map[string]any(copied)
+		members[userID] = map[string]any(copied)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -192,7 +246,9 @@ func (s *Server) simUserProfile(w http.ResponseWriter, req *http.Request) {
 func userMember(user *botapi.User) map[string]any {
 	raw, _ := json.Marshal(user)
 	var wire map[string]any
-	_ = json.Unmarshal(raw, &wire)
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	_ = dec.Decode(&wire)
 	return map[string]any{"status": "member", "user": wire}
 }
 
@@ -236,7 +292,9 @@ func (s *Server) chatInformation(w http.ResponseWriter, method string, params ur
 			case "getchat":
 				raw, _ := json.Marshal(chat.wire())
 				var info map[string]any
-				_ = json.Unmarshal(raw, &info)
+				dec := json.NewDecoder(bytes.NewReader(raw))
+				dec.UseNumber()
+				_ = dec.Decode(&info)
 				for key, value := range chat.info {
 					info[key] = value
 				}

@@ -1,16 +1,14 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"testing"
 	"time"
 )
-
-// The simulation API decodes JSON numbers as float64. Telegram ids and Unix
-// timestamps are large enough that formatting them as text gives scientific
-// notation, so these tests send them as JSON numbers.
 
 func TestConfigureChatAcceptsNumericBotIDFromGetMe(t *testing.T) {
 	s := newStand(t, Options{})
@@ -39,7 +37,7 @@ func TestConfigureChatAcceptsNumericBotIDFromGetMe(t *testing.T) {
 func TestConfigureChatAcceptsLongNegativeChatID(t *testing.T) {
 	s := newStand(t, Options{})
 	code, body := s.sim("POST", "/sim/chat/configure", map[string]any{
-		"chat":    map[string]any{"id": -100000004242, "type": "supergroup", "title": "Long"},
+		"chat":    map[string]any{"id": int64(-100000004242), "type": "supergroup", "title": "Long"},
 		"members": []map[string]any{{"status": "member", "user": map[string]any{"id": 4242}}},
 	})
 	if code != http.StatusOK {
@@ -71,6 +69,8 @@ func TestConfigureChatRefusesInvalidIDs(t *testing.T) {
 		chatID, userID any
 		problem        string
 	}{
+		"chat id underflow":  {"-9223372036854775809", 4242, "chat requires a non-zero id and a Telegram chat type"},
+		"user id overflow":   {-100, "9223372036854775808", "member requires a user with a positive id"},
 		"fractional chat id": {-100.5, 4242, "chat requires a non-zero id and a Telegram chat type"},
 		"zero chat id":       {0, 4242, "chat requires a non-zero id and a Telegram chat type"},
 		"fractional user id": {-100, 4242.5, "member requires a user with a positive id"},
@@ -108,5 +108,45 @@ func TestConfiguredUntilDateExpires(t *testing.T) {
 	_, body = s.call("getChatMember", url.Values{"chat_id": {"-100"}, "user_id": {"42"}})
 	if status := body["result"].(map[string]any)["status"]; status != "left" {
 		t.Fatalf("after until_date: %v", status)
+	}
+}
+
+func TestConfiguredChatExactID(t *testing.T) {
+	for _, id := range []int64{9007199254740993, math.MinInt64, math.MaxInt64} {
+		t.Run(fmt.Sprint(id), func(t *testing.T) {
+			s := newStand(t, Options{})
+			code, body := s.sim("POST", "/sim/chat/configure", map[string]any{"chat": map[string]any{"id": id, "type": "supergroup", "username": "exact"}})
+			if code != http.StatusOK {
+				t.Fatalf("configure: %d %v", code, body)
+			}
+			resp, err := http.PostForm(s.srv.URL+"/bot123456:TOKEN/getChat", url.Values{"chat_id": {"@exact"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = resp.Body.Close() }()
+			var out struct {
+				Result struct {
+					ID int64 `json:"id"`
+				} `json:"result"`
+			}
+			if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+				t.Fatal(err)
+			}
+			if resp.StatusCode != http.StatusOK || out.Result.ID != id {
+				t.Fatalf("getChat: status %d, id %d, want %d", resp.StatusCode, out.Result.ID, id)
+			}
+		})
+	}
+}
+
+func TestConfigureChatRefusesInvalidUntilDate(t *testing.T) {
+	for name, value := range map[string]any{"fraction": 1.5, "overflow": json.Number("9223372036854775808"), "invalid string": "never", "null": nil} {
+		t.Run(name, func(t *testing.T) {
+			s := newStand(t, Options{})
+			code, body := s.sim("POST", "/sim/chat/configure", map[string]any{"chat": map[string]any{"id": -100, "type": "group"}, "members": []map[string]any{{"user": map[string]any{"id": 42}, "status": "restricted", "until_date": value}}})
+			if code != http.StatusBadRequest || body["error"] != "member requires an integer until_date" {
+				t.Fatalf("configure: %d %v", code, body)
+			}
+		})
 	}
 }

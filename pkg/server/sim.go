@@ -331,6 +331,7 @@ func (s *Server) simReset(w http.ResponseWriter, _ *http.Request) {
 
 func readJSON(w http.ResponseWriter, r *http.Request, into any) bool {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	dec.UseNumber()
 	if err := dec.Decode(into); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON body: " + err.Error()})
 		return false
