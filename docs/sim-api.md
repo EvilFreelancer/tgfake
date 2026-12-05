@@ -379,6 +379,8 @@ A message has `message_id`; `from`, which is `bot` or `user`; `username` for the
 
 ### The text format
 
+A rename service message exposes `new_chat_title` in the JSON transcript. The text transcript renders its content as `[chat title changed: <title>]`.
+
 With `?format=text` the answer is `text/plain`, the same transcript as lines a shell script can grep ([`ChatView.Text`](../pkg/server/chat.go)):
 
 ```bash
@@ -462,7 +464,7 @@ curl -s $O/sim/webapp/theme/light
 
 ## Faults
 
-A fault makes the stand answer a Bot API method with an error, the way Telegram does on a bad request, under flood control or during an outage. Faults are checked after the token and before the method, for any method name, so one can be scheduled for a method the stand does not implement.
+A fault makes the stand answer a Bot API method with an error, the way Telegram does on a bad request, under flood control or during an outage. The stand checks faults after token validation, query and body parsing, and chat migration, but before dispatching the method. If parsing fails or the chat has migrated, the call does not consume a fault: even a `times: 1` fault remains scheduled for the next eligible call. A fault can match any method name, including one the stand does not implement.
 
 ### POST /sim/fault
 

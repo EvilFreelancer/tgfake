@@ -389,6 +389,7 @@
       else if (m.location) box.appendChild(el('div', '', '[location ' + m.location.latitude + ', ' + m.location.longitude + ']'));
       if (m.contact) box.appendChild(el('div', '', '[contact ' + m.contact.first_name + '] ' + m.contact.phone_number));
       if (m.web_app_data) box.appendChild(el('div', '', '[web_app_data ' + m.web_app_data.button_text + '] ' + m.web_app_data.data));
+      if (m.new_chat_title) box.appendChild(el('div', '', '[chat title changed: ' + m.new_chat_title + ']'));
       if (m.invoice) box.appendChild(el('div', '', '[invoice ' + m.invoice.title + ' ' + m.invoice.total_amount + ' ' + m.invoice.currency + '] ' + m.invoice.description));
       if (m.forum_topic_created) box.appendChild(el('div', '', '[topic created: ' + m.forum_topic_created.name + ']'));
       if (m.successful_payment) box.appendChild(el('div', '', '[payment ' + m.successful_payment.total_amount + ' ' + m.successful_payment.currency + '] ' + m.successful_payment.invoice_payload));
