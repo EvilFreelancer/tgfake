@@ -7,6 +7,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
+
+	"github.com/EvilFreelancer/tgfake/pkg/botapi"
 )
 
 var permissionFields = []string{
@@ -210,6 +213,80 @@ func (s *Server) moderateChat(w http.ResponseWriter, method string, params url.V
 	s.writeResult(w, method, params, true)
 }
 
+// setChatInfo implements setChatTitle and setChatDescription. Both rename or
+// annotate a group, supergroup or channel; a private chat has neither.
+func (s *Server) setChatInfo(w http.ResponseWriter, method string, params url.Values) {
+	chatID, ok := chatIDOf(params)
+	if !ok {
+		s.writeError(w, method, params, http.StatusBadRequest, "Bad Request: chat_id is empty", 0)
+		return
+	}
+	s.mu.Lock()
+	chat := s.chats[chatID]
+	if chat == nil {
+		s.mu.Unlock()
+		s.writeError(w, method, params, http.StatusBadRequest, "Bad Request: chat not found", 0)
+		return
+	}
+	lower := strings.ToLower(method)
+	if chat.typ == "private" {
+		s.mu.Unlock()
+		s.writeError(w, method, params, http.StatusBadRequest, "Bad Request: method is available only for groups, supergroups and channels", 0)
+		return
+	}
+	if problem := s.moderationRightsProblemLocked(chat, lower); problem != "" {
+		s.mu.Unlock()
+		s.writeError(w, method, params, http.StatusBadRequest, problem, 0)
+		return
+	}
+	if lower == "setchattitle" {
+		title := params.Get("title")
+		switch {
+		case utf8.RuneCountInString(title) == 0:
+			s.mu.Unlock()
+			s.writeError(w, method, params, http.StatusBadRequest, "Bad Request: chat title is empty", 0)
+			return
+		case utf8.RuneCountInString(title) > 128:
+			s.mu.Unlock()
+			s.writeError(w, method, params, http.StatusBadRequest, "Bad Request: chat title is too long", 0)
+			return
+		case title == chat.title:
+			s.mu.Unlock()
+			s.writeError(w, method, params, http.StatusBadRequest, "Bad Request: chat title is not modified", 0)
+			return
+		}
+		chat.title = title
+		chat.info["title"] = title
+		// Telegram announces a rename with a new_chat_title service message
+		// the bot itself is the sender of.
+		msg := &botapi.Message{From: s.botUser(), Chat: chat.wire(), Date: s.now().Unix(), NewChatTitle: title}
+		stored := chat.appendLocked(msg, true, "", false)
+		s.pushUpdateLocked(botapi.Update{Message: stored.clone()})
+		s.mu.Unlock()
+		s.writeResult(w, method, params, true)
+		return
+	}
+	description := params.Get("description")
+	current := stringOf(chat.info["description"])
+	switch {
+	case utf8.RuneCountInString(description) > 255:
+		s.mu.Unlock()
+		s.writeError(w, method, params, http.StatusBadRequest, "Bad Request: chat description is too long", 0)
+		return
+	case description == current:
+		s.mu.Unlock()
+		s.writeError(w, method, params, http.StatusBadRequest, "Bad Request: chat description is not modified", 0)
+		return
+	}
+	if description == "" {
+		delete(chat.info, "description")
+	} else {
+		chat.info["description"] = description
+	}
+	s.mu.Unlock()
+	s.writeResult(w, method, params, true)
+}
+
 func (s *Server) moderationRightsProblemLocked(chat *chatState, method string) string {
 	bot := chat.members[s.opts.BotID]
 	if bot == nil || (bot["status"] != "administrator" && bot["status"] != "creator") {
@@ -226,6 +303,14 @@ func (s *Server) moderationRightsProblemLocked(chat *chatState, method string) s
 	case "promotechatmember", "setchatadministratorcustomtitle":
 		if bot["can_promote_members"] != true {
 			return "Bad Request: not enough rights to promote/demote chat member"
+		}
+	case "setchattitle":
+		if bot["can_change_info"] != true {
+			return "Bad Request: not enough rights to change chat title"
+		}
+	case "setchatdescription":
+		if bot["can_change_info"] != true {
+			return "Bad Request: not enough rights to change chat description"
 		}
 	}
 	return ""

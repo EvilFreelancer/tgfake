@@ -104,6 +104,8 @@ A call is checked in this order: the token (401), then a fault scheduled through
 | `promoteChatMember` | `chat_id`, `user_id`, administrator `can_*` fields | `true`; stores an administrator, or demotes when every right is false. |
 | `setChatPermissions` | `chat_id`, `permissions`, `use_independent_chat_permissions` | `true`; replaces the default permissions returned by `getChat`. |
 | `setChatAdministratorCustomTitle` | `chat_id`, `user_id`, `custom_title` | `true`; changes the administrator member record. |
+| `setChatTitle` | `chat_id`, `title` | `true`; renames a group, supergroup or channel (1-128 characters), updates the configured chat information and emits a `new_chat_title` service message sent by the bot. |
+| `setChatDescription` | `chat_id`, `description` | `true`; sets the description (0-255 characters) in the configured chat information. An empty or missing `description` clears the field. No service message, as in Telegram. |
 | `approveChatJoinRequest`, `declineChatJoinRequest` | `chat_id`, `user_id` | `true`; consumes a pending simulated request. Approval adds the member. |
 | `getUserProfilePhotos` | `user_id`, `offset`, `limit` | Configured profile photos; a known user has an empty list by default. |
 
@@ -150,7 +152,7 @@ The bot's messages carry `from` as the bot's user. `parse_mode` is recorded and 
 
 Restricted members and default chat permissions include the complete current permission set, including `can_edit_tag`; required boolean fields are emitted even when false so strict Bot API clients such as python-telegram-bot 22.x can construct every `ChatMember` variant.
 
-The bot must be an administrator with `can_restrict_members` for restrict, ban, unban and default permissions, or `can_promote_members` for promotion and custom titles. The stand refuses actions on itself, owners, and restriction/removal of administrators with Telegram's Bot API descriptions. Restriction, promotion, default permissions and custom titles are supergroup-only. Expired temporary restrictions become `member`; expired temporary bans become `left` when membership is next read or used.
+The bot must be an administrator with `can_restrict_members` for restrict, ban, unban and default permissions, `can_promote_members` for promotion and custom titles, or `can_change_info` for `setChatTitle` and `setChatDescription`; a creator needs no further rights. The stand refuses actions on itself, owners, and restriction/removal of administrators with Telegram's Bot API descriptions. Restriction, promotion, default permissions and custom titles are supergroup-only; title and description changes work in groups, supergroups and channels and are refused in private chats. A title or description equal to the current one is `Bad Request: chat title is not modified` / `Bad Request: chat description is not modified`. Expired temporary restrictions become `member`; expired temporary bans become `left` when membership is next read or used.
 
 **Callback queries.** A tap through the simulation API mints a query id `cbq-1`, `cbq-2` and so on. A query takes one answer: once answered it is forgotten, so a second answer is refused like an unknown one, and so is an answer to a query minted before a reset. The answers are listed in the chat's `callbacks` with their `text` and `show_alert`.
 

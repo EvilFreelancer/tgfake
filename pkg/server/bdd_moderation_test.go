@@ -37,7 +37,7 @@ func TestModerationFeature(t *testing.T) {
 				if err := s.fake.ConfigureChat(ChatConfiguration{
 					Chat: botapi.ChatFullInfo{"id": int64(-100), "type": "supergroup", "title": "mods"},
 					Members: []botapi.ChatMember{
-						{"status": "administrator", "user": map[string]any{"id": int64(7001), "is_bot": true, "first_name": "tgfake"}, "can_restrict_members": true, "can_promote_members": true},
+						{"status": "administrator", "user": map[string]any{"id": int64(7001), "is_bot": true, "first_name": "tgfake"}, "can_restrict_members": true, "can_promote_members": true, "can_change_info": true},
 						{"status": "member", "user": map[string]any{"id": int64(42), "first_name": "Bob"}},
 					},
 				}); err != nil {
@@ -151,6 +151,57 @@ func TestModerationFeature(t *testing.T) {
 				}
 				if batch[1]["chat_member"] == nil {
 					return fmt.Errorf("second update is not chat_member: %v", batch[1])
+				}
+				return nil
+			})
+			sc.When(`^the bot renames the chat to "([^"]+)"$`, func(title string) {
+				lastStatus, lastBody = s.call("setChatTitle", url.Values{"chat_id": {"-100"}, "title": {title}})
+				if lastStatus != http.StatusOK {
+					t.Fatalf("rename: %d %v", lastStatus, lastBody)
+				}
+			})
+			sc.When(`^the bot sets the chat description to "([^"]+)"$`, func(description string) {
+				lastStatus, lastBody = s.call("setChatDescription", url.Values{"chat_id": {"-100"}, "description": {description}})
+				if lastStatus != http.StatusOK {
+					t.Fatalf("describe: %d %v", lastStatus, lastBody)
+				}
+			})
+			sc.When(`^the bot clears the chat description$`, func() {
+				lastStatus, lastBody = s.call("setChatDescription", url.Values{"chat_id": {"-100"}, "description": {""}})
+				if lastStatus != http.StatusOK {
+					t.Fatalf("clear: %d %v", lastStatus, lastBody)
+				}
+			})
+			sc.Then(`^getChat reports the title "([^"]+)"$`, func(want string) error {
+				_, body := s.call("getChat", url.Values{"chat_id": {"-100"}})
+				if got := result(t, body)["title"]; got != want {
+					return fmt.Errorf("title = %v, want %q", got, want)
+				}
+				return nil
+			})
+			sc.Then(`^getChat reports the description "([^"]+)"$`, func(want string) error {
+				_, body := s.call("getChat", url.Values{"chat_id": {"-100"}})
+				if got := result(t, body)["description"]; got != want {
+					return fmt.Errorf("description = %v, want %q", got, want)
+				}
+				return nil
+			})
+			sc.Then(`^getChat carries no description$`, func() error {
+				_, body := s.call("getChat", url.Values{"chat_id": {"-100"}})
+				if _, present := result(t, body)["description"]; present {
+					return fmt.Errorf("description still present: %v", result(t, body))
+				}
+				return nil
+			})
+			sc.Then(`^the bot's next poll carries the new_chat_title service message$`, func() error {
+				_, body := s.call("getUpdates", nil)
+				batch := updates(t, body)
+				if len(batch) != 1 {
+					return fmt.Errorf("poll carried %v", batch)
+				}
+				msg, _ := batch[0]["message"].(map[string]any)
+				if msg == nil || msg["new_chat_title"] != "new mods" {
+					return fmt.Errorf("update is not the rename service message: %v", batch[0])
 				}
 				return nil
 			})
