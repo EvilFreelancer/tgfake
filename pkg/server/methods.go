@@ -77,6 +77,8 @@ func (s *Server) serveBotAPI(w http.ResponseWriter, r *http.Request) {
 		s.getMyCommands(w, method, params)
 	case "deletemycommands":
 		s.deleteMyCommands(w, method, params)
+	case "createforumtopic":
+		s.createForumTopic(w, method, params)
 	case "sendmessage":
 		s.sendMessage(w, method, params)
 	case "sendphoto":
@@ -434,6 +436,13 @@ func (s *Server) deleteMessage(w http.ResponseWriter, method string, params url.
 	if target == nil || target.deleted {
 		s.mu.Unlock()
 		s.writeError(w, method, params, http.StatusBadRequest, "Bad Request: message to delete not found", 0)
+		return
+	}
+	// Telegram refuses to delete the service message that opened a forum
+	// topic, and the stand keeps it because it is how a test finds the thread.
+	if target.msg.ForumTopicCreated != nil {
+		s.mu.Unlock()
+		s.writeError(w, method, params, http.StatusBadRequest, "Bad Request: message can't be deleted", 0)
 		return
 	}
 	chat.deleteLocked(target)

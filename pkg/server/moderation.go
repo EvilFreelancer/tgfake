@@ -423,6 +423,7 @@ func truncateRunes(s string, n int) string {
 
 func (s *Server) moderationRightsProblemLocked(chat *chatState, method string) string {
 	bot := chat.members[s.opts.BotID]
+	const topicRightsProblem = "Bad Request: not enough rights to create a topic"
 	if bot["status"] == "creator" {
 		return ""
 	}
@@ -437,9 +438,17 @@ func (s *Server) moderationRightsProblemLocked(chat *chatState, method string) s
 		return "Bad Request: not enough rights to set chat description"
 	}
 	if !admin {
+		if method == "createforumtopic" {
+			return topicRightsProblem
+		}
 		return "Bad Request: CHAT_ADMIN_REQUIRED"
 	}
 	switch method {
+	case "createforumtopic":
+		if bot["can_manage_topics"] != true {
+			return topicRightsProblem
+		}
+
 	case "restrictchatmember", "banchatmember", "unbanchatmember", "setchatpermissions":
 		if bot["can_restrict_members"] != true {
 			return "Bad Request: not enough rights to restrict/unrestrict chat member"

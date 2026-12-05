@@ -162,7 +162,10 @@ library and its tests; [docs/go.md](docs/go.md) covers the whole Go API.
 `POST /sim/clock/set` make dates and expiry deterministic. `/sim/message`
 also accepts sender chats, forward origins, arbitrary entities, stickers and
 forum-topic fields. A chat rename appears in the transcript and generates a
-`message` update in groups and supergroups or a `channel_post` in channels. See [the Bot API](docs/bot-api.md) and
+`message` update in groups and supergroups or a `channel_post` in channels. In
+a configured forum supergroup, a bot with topic management rights can call
+`createForumTopic`; tests can find the creation message and subsequent posts
+in the chat transcript. See [the Bot API](docs/bot-api.md) and
 [simulation API](docs/sim-api.md) references for payloads and enforcement.
 
 **CI.** The action installs a release on Linux, macOS and Windows runners and

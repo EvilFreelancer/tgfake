@@ -22,6 +22,9 @@ func (s *Server) EditIncomingMessage(in IncomingMessageEdit) (int, error) {
 		return 0, fmt.Errorf("message not found")
 	}
 	stored := chat.byID[in.MessageID]
+	if stored.msg.ForumTopicCreated != nil {
+		return 0, fmt.Errorf("message can't be edited")
+	}
 	stored.msg.Text, stored.msg.Entities, stored.msg.EditDate = in.Text, append([]botapi.MessageEntity(nil), in.Entities...), s.now().Unix()
 	stored.edited = true
 	return s.pushUpdateLocked(botapi.Update{EditedMessage: stored.clone()}), nil

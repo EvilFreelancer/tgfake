@@ -494,7 +494,7 @@ func (s *Server) editTargetLocked(params url.Values) (*storedMessage, bool, stri
 	if !target.fromBot && target.msg.ViaBot == nil {
 		return nil, false, "Bad Request: message can't be edited"
 	}
-	if target.msg.NewChatTitle != "" {
+	if target.msg.NewChatTitle != "" || target.msg.ForumTopicCreated != nil {
 		return nil, false, "Bad Request: message can't be edited"
 	}
 	// Telegram edits no message whose reply_markup is anything but inline.
