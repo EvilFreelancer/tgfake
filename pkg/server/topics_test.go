@@ -128,3 +128,45 @@ func TestChatSnapshotShowsForumTopic(t *testing.T) {
 		}
 	}
 }
+
+func TestSendMessageReplyForumTopic(t *testing.T) {
+	for _, tc := range []struct {
+		name, explicit string
+		want           float64
+	}{
+		{"inherit", "", 11}, {"override", "22", 22},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := forumStand(t, true)
+			code, parent := s.call("sendMessage", url.Values{"chat_id": {"-100"}, "message_thread_id": {"11"}, "text": {"Lobby"}})
+			if code != 200 {
+				t.Fatalf("parent: %d %v", code, parent)
+			}
+			parentID := parent["result"].(map[string]any)["message_id"]
+			params := url.Values{"chat_id": {"-100"}, "text": {"Reply"}, "reply_parameters": {fmt.Sprintf(`{"message_id":%v}`, parentID)}, "reply_markup": {`{"inline_keyboard":[[{"text":"Join","callback_data":"join"}]]}`}}
+			if tc.explicit != "" {
+				params.Set("message_thread_id", tc.explicit)
+			}
+			code, reply := s.call("sendMessage", params)
+			if code != 200 {
+				t.Fatalf("reply: %d %v", code, reply)
+			}
+			if thread, topic := topicFields(t, reply["result"]); thread != tc.want || topic != true {
+				t.Errorf("reply: thread %v, topic %v; want %v, true", thread, topic, tc.want)
+			}
+			id := reply["result"].(map[string]any)["message_id"]
+			if code, body := s.sim("POST", "/sim/callback", map[string]any{"chat_id": -100, "message_id": id, "label": "Join"}); code != 200 {
+				t.Fatalf("callback: %d %v", code, body)
+			}
+			_, updates := s.call("getUpdates", url.Values{})
+			list, _ := updates["result"].([]any)
+			if len(list) != 1 {
+				t.Fatalf("updates: %v", updates)
+			}
+			query, _ := list[0].(map[string]any)["callback_query"].(map[string]any)
+			if thread, topic := topicFields(t, query["message"]); thread != tc.want || topic != true {
+				t.Errorf("callback: thread %v, topic %v; want %v, true", thread, topic, tc.want)
+			}
+		})
+	}
+}

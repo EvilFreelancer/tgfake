@@ -111,12 +111,13 @@ func (c *chatState) wire() botapi.Chat {
 	return ch
 }
 
-// placeInTopic addresses a message the bot sends to the forum topic named by
-// message_thread_id, the way Telegram marks it: message_thread_id and
-// is_topic_message. A message to General (no message_thread_id) and a message
-// to a chat that is not a forum supergroup carry neither.
+// placeInTopic marks a forum message with its explicit thread or, when omitted,
+// the thread of the message it replies to.
 func (c *chatState) placeInTopic(msg *botapi.Message, params url.Values) {
 	thread := atoi(params.Get("message_thread_id"))
+	if !params.Has("message_thread_id") && msg.ReplyToMessage != nil {
+		thread = msg.ReplyToMessage.MessageThreadID
+	}
 	if thread <= 0 || c.typ != "supergroup" || c.info["is_forum"] != true {
 		return
 	}
