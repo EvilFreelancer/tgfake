@@ -362,7 +362,7 @@ The stand checks copied text length with `BUTTON_COPY_TEXT_INVALID`. Certificate
 
 ## Not implemented
 
-- Methods outside the [table above](#methods) answer `404` with `Not Found: method not found`, including stickers, polls, live photos, games and forum topic methods other than `createForumTopic`. Private-chat topics are not supported.
+- Methods outside the [table above](#methods) answer `404` with `Not Found: method not found`, including stickers, polls, `sendDice`, live photos, games and forum topic methods other than `createForumTopic`. A person's dice throw reaches the bot through [`dice` on `POST /sim/message`](sim-api.md#dice). Private-chat topics are not supported.
 - Incoming location/contact messages, `edited_message`, membership and reaction updates are not injected. Channel posts cannot be injected directly; a channel rename generates one. Chat configuration changes no update queue.
 - Inline games/stickers, rich input content, cache behavior, pagination buttons and query timeouts are not modelled. `cache_time`, `is_personal`, `next_offset` and the inline results button are only recorded. Inline widget message content and widget previews are not implemented.
 - Widget wallet cards, `sign_data` and `sent_transaction` queries are not modelled; only `type: {"type":"data"}` is produced. The chat page uses browser JavaScript rather than QuickJS and does not enforce Telegram's full widget DOM/CSS profile or Web Storage.

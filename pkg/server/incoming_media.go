@@ -64,6 +64,9 @@ func (s *Server) InjectMedia(in IncomingMedia) (int, int, error) {
 	if in.Text != "" {
 		return 0, 0, fmt.Errorf("a media message carries a caption, not a text")
 	}
+	if in.Dice != nil {
+		return 0, 0, fmt.Errorf("a media message carries no dice")
+	}
 	in.normalize()
 	caption := in.Caption
 	entities := append([]botapi.MessageEntity(nil), in.CaptionEntities...)

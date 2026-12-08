@@ -25,7 +25,7 @@ func (s *Server) EditIncomingMessage(in IncomingMessageEdit) (int, error) {
 		return 0, fmt.Errorf("message not found")
 	}
 	stored := chat.byID[in.MessageID]
-	if stored.msg.PinnedMessage != nil || stored.msg.ForumTopicCreated != nil {
+	if stored.msg.PinnedMessage != nil || stored.msg.ForumTopicCreated != nil || stored.msg.Dice != nil {
 		return 0, errMessageCantBeEdited
 	}
 	stored.msg.Text, stored.msg.Entities, stored.msg.EditDate = in.Text, append([]botapi.MessageEntity(nil), in.Entities...), s.now().Unix()
