@@ -140,8 +140,18 @@ func (s *Server) serveBotAPI(w http.ResponseWriter, r *http.Request) {
 		s.answerCallbackQuery(w, method, params)
 	case "sendinvoice":
 		s.sendInvoice(w, method, params)
+	case "createinvoicelink":
+		s.createInvoiceLink(w, method, params)
 	case "answerprecheckoutquery":
 		s.answerPreCheckoutQuery(w, method, params)
+	case "refundstarpayment":
+		s.refundStarPayment(w, method, params)
+	case "getstartransactions":
+		s.getStarTransactions(w, method, params)
+	case "getmystarbalance":
+		s.getMyStarBalance(w, method, params)
+	case "edituserstarsubscription":
+		s.editUserStarSubscription(w, method, params)
 	case "sendrichmessage":
 		s.sendRichMessage(w, method, params)
 	case "sendrichmessagedraft":

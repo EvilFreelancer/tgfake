@@ -43,6 +43,7 @@ func (s *Server) registerSim(mux *http.ServeMux) {
 	mux.HandleFunc("GET /sim/widget/answer", s.simWidgetAnswer)
 	mux.HandleFunc("POST /sim/draft/stop", s.simDraftStop)
 	mux.HandleFunc("POST /sim/invoice/pay", s.simInvoicePay)
+	mux.HandleFunc("POST /sim/invoice/renew", s.simInvoiceRenew)
 	mux.HandleFunc("POST /sim/payment", s.simPayment)
 	mux.HandleFunc("GET /sim/outbox", s.simOutbox)
 	mux.HandleFunc("GET /sim/outbox/count", s.simOutboxCount)

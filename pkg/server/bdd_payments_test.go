@@ -16,11 +16,20 @@ func TestPaymentsFeature(t *testing.T) {
 		ScenarioInitializer: func(sc *godog.ScenarioContext) {
 			var stand *stand
 			var queryID string
+			var invoiceLink string
 			sc.Given(`^an offline Telegram stand$`, func() {
 				stand = newStand(t, Options{})
 			})
 			sc.When(`^the bot sends an invoice for 150 Stars with payload order-7$`, func() error {
 				return starsInvoice(stand, url.Values{})
+			})
+			sc.When(`^the bot makes an invoice link for 150 Stars with payload order-7$`, func() error {
+				status, body := stand.call("createInvoiceLink", starsInvoiceForm())
+				invoiceLink, _ = body["result"].(string)
+				if status != 200 || invoiceLink == "" {
+					return fmt.Errorf("createInvoiceLink: %d %v", status, body)
+				}
+				return nil
 			})
 			sc.When(`^the bot sends an invoice with a Pay button and a cancel button$`, func() error {
 				return starsInvoice(stand, url.Values{
@@ -56,6 +65,14 @@ func TestPaymentsFeature(t *testing.T) {
 				}
 				return nil
 			})
+			sc.When(`^the person pays the link$`, func() error {
+				status, body := stand.sim("POST", "/sim/invoice/pay", map[string]any{"invoice_link": invoiceLink})
+				queryID, _ = body["pre_checkout_query_id"].(string)
+				if status != 200 || queryID == "" {
+					return fmt.Errorf("pay invoice link: %d %v", status, body)
+				}
+				return nil
+			})
 			sc.Then(`^the pre-checkout query carries 150 Stars and payload order-7$`, func() error {
 				_, body := stand.call("getUpdates", nil)
 				batch := updates(stand.t, body)
@@ -84,6 +101,19 @@ func TestPaymentsFeature(t *testing.T) {
 				})
 				if status != 200 {
 					return fmt.Errorf("refund: %d %v", status, body)
+				}
+				return nil
+			})
+			sc.When(`^the bot refunds the Stars charge$`, func() error {
+				paid := successfulPayment(stand)
+				if paid == nil {
+					return fmt.Errorf("no successful payment to refund")
+				}
+				status, body := stand.call("refundStarPayment", url.Values{
+					"user_id": {"4242"}, "telegram_payment_charge_id": {paid.TelegramPaymentChargeID},
+				})
+				if status != 200 || body["result"] != true {
+					return fmt.Errorf("refundStarPayment: %d %v", status, body)
 				}
 				return nil
 			})
