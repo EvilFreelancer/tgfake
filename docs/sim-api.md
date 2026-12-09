@@ -39,6 +39,7 @@ A body that is not valid JSON is answered `400` with `invalid JSON body: <decode
 | `GET /sim/widget/answer` | Read whether the bot answered a widget query, and its result. |
 | `POST /sim/draft/stop` | The person presses Stop under a streamed draft. |
 | `POST /sim/invoice/pay` | The person starts paying an invoice. |
+| `POST /sim/invoice/renew` | Take the next charge for a due Stars subscription. |
 | `POST /sim/payment` | A payment service message arrives. |
 | `GET /sim/outbox` | Every Bot API call the stand answered, oldest first. |
 | `GET /sim/outbox/count` | How many Bot API calls the stand answered. |
@@ -300,11 +301,12 @@ curl -s -X POST $O/sim/draft/stop -d '{"draft_id": -1}'
 
 ## POST /sim/invoice/pay
 
-The person starts paying an invoice message. The stand queues a `pre_checkout_query` carrying the currency, the total and the payload of that invoice, provided the bot's `allowed_updates` subscription includes `pre_checkout_query` at that moment ([bot-api.md](bot-api.md#getupdates)). No money moves yet: the charge follows only if the bot confirms with `answerPreCheckoutQuery` ([bot-api.md](bot-api.md#payments)).
+The person starts paying an invoice message or a link created by `createInvoiceLink`. The stand queues a `pre_checkout_query` carrying the currency, the total and the payload of that invoice, provided the bot's `allowed_updates` subscription includes `pre_checkout_query` at that moment ([bot-api.md](bot-api.md#getupdates)). No money moves yet: the charge follows only if the bot confirms with `answerPreCheckoutQuery` ([bot-api.md](bot-api.md#payments)).
 
 | Field | Type | Default | Meaning |
 |-------|------|---------|---------|
 | `message_id` | integer | the newest message of the chat carrying an invoice | The invoice being paid. |
+| `invoice_link` | string | absent | A link from this stand. Omit `message_id` and use the buyer's private chat. |
 | `chat_id` | integer | `4242` | The chat of the invoice. |
 | `user_id` | integer | `4242` | The person paying. |
 | `username`, `first_name` | string | `alice` / `Alice` | The identity of the person paying. |
@@ -324,6 +326,12 @@ curl -s -X POST $O/sim/invoice/pay -d '{"chat_id": 4242}'
 ```json
 {"update_id":3,"pre_checkout_query_id":"pcq-1"}
 ```
+
+An unknown or retired link returns `404`. The buyer's chat can be created by settlement.
+
+## POST /sim/invoice/renew
+
+Pass the subscription's initial `telegram_payment_charge_id` to take its next recurring charge. Use `POST /sim/clock/advance` to reach the end of the paid period. Renewal returns `update_id` and `message_id` and delivers a `successful_payment` with a new charge ID, `is_recurring` and the next expiration. It does not send another pre-checkout query. An unknown subscription returns `404`; a charge attempted early, after cancellation, or after refund of the initial charge returns `409`.
 
 ## POST /sim/payment
 

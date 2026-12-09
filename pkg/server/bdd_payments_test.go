@@ -16,11 +16,20 @@ func TestPaymentsFeature(t *testing.T) {
 		ScenarioInitializer: func(sc *godog.ScenarioContext) {
 			var stand *stand
 			var queryID string
+			var invoiceLink string
 			sc.Given(`^an offline Telegram stand$`, func() {
 				stand = newStand(t, Options{})
 			})
 			sc.When(`^the bot sends an invoice for 150 Stars with payload order-7$`, func() error {
 				return starsInvoice(stand, url.Values{})
+			})
+			sc.When(`^the bot makes an invoice link for 150 Stars with payload order-7$`, func() error {
+				status, body := stand.call("createInvoiceLink", starsInvoiceForm())
+				invoiceLink, _ = body["result"].(string)
+				if status != 200 || invoiceLink == "" {
+					return fmt.Errorf("createInvoiceLink: %d %v", status, body)
+				}
+				return nil
 			})
 			sc.When(`^the bot sends an invoice with a Pay button and a cancel button$`, func() error {
 				return starsInvoice(stand, url.Values{
@@ -53,6 +62,14 @@ func TestPaymentsFeature(t *testing.T) {
 				queryID, _ = body["pre_checkout_query_id"].(string)
 				if queryID == "" {
 					return fmt.Errorf("no pre_checkout_query_id: %v", body)
+				}
+				return nil
+			})
+			sc.When(`^the person pays the link$`, func() error {
+				status, body := stand.sim("POST", "/sim/invoice/pay", map[string]any{"invoice_link": invoiceLink})
+				queryID, _ = body["pre_checkout_query_id"].(string)
+				if status != 200 || queryID == "" {
+					return fmt.Errorf("pay invoice link: %d %v", status, body)
 				}
 				return nil
 			})

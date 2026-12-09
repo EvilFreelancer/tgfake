@@ -19,6 +19,14 @@ Feature: The offline Telegram stand carries a bot's payments
     And the bot refuses the pre-checkout
     Then the chat shows no payment
 
+  Scenario: An invoice link takes a payment without an invoice message
+    Given an offline Telegram stand
+    When the bot makes an invoice link for 150 Stars with payload order-7
+    And the person pays the link
+    Then the pre-checkout query carries 150 Stars and payload order-7
+    When the bot confirms the pre-checkout
+    Then the chat shows a successful payment of 150 Stars for order-7
+
   Scenario: A returned charge reaches the bot as a service message
     Given an offline Telegram stand
     When the bot sends an invoice for 150 Stars with payload order-7

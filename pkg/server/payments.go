@@ -44,13 +44,14 @@ const (
 // answered. A query takes exactly one answer, like a callback query: the
 // stand forgets it once answered.
 type preCheckout struct {
-	chat  int64
-	query botapi.PreCheckoutQuery
+	chat               int64
+	query              botapi.PreCheckoutQuery
+	subscriptionPeriod int64
 }
 
 type starCharge struct {
 	chatID   int64
-	buyerID  int64
+	buyer    botapi.User
 	payment  *botapi.SuccessfulPayment
 	refunded bool
 }
@@ -61,14 +62,7 @@ func (s *Server) sendInvoice(w http.ResponseWriter, method string, params url.Va
 		s.writeError(w, method, params, 400, "Bad Request: chat_id is empty", 0)
 		return
 	}
-	problem := invoiceFieldProblem(params)
-	prices := []botapi.LabeledPrice{}
-	if problem == "" {
-		prices, problem = parsePrices(params.Get("prices"))
-	}
-	if problem == "" {
-		problem = invoiceLimitProblem(params, prices)
-	}
+	invoice, problem := readInvoice(params)
 	markup := (*botapi.InlineKeyboardMarkup)(nil)
 	if problem == "" {
 		markup, problem = parseKeyboard(params.Get("reply_markup"))
@@ -100,26 +94,16 @@ func (s *Server) sendInvoice(w http.ResponseWriter, method string, params url.Va
 		s.writeError(w, method, params, 400, problem, 0)
 		return
 	}
-	var total int64
-	for _, p := range prices {
-		total += p.Amount
-	}
 	if markup == nil {
-		markup = &botapi.InlineKeyboardMarkup{InlineKeyboard: [][]botapi.InlineKeyboardButton{{{Text: payLabel(params.Get("currency"), total), Pay: true}}}}
+		markup = &botapi.InlineKeyboardMarkup{InlineKeyboard: [][]botapi.InlineKeyboardButton{{{Text: payLabel(invoice.Currency, invoice.TotalAmount), Pay: true}}}}
 	}
 	msg := &botapi.Message{
-		From:           s.botUser(),
-		Chat:           chat.wire(),
-		Date:           s.now().Unix(),
-		ReplyToMessage: quoted,
-		ReplyMarkup:    markup,
-		Invoice: &botapi.Invoice{
-			Title:          cutRunes(params.Get("title"), invoiceTitleMax),
-			Description:    cutRunes(params.Get("description"), invoiceDescriptionMax),
-			StartParameter: params.Get("start_parameter"),
-			Currency:       params.Get("currency"),
-			TotalAmount:    total,
-		},
+		From:                s.botUser(),
+		Chat:                chat.wire(),
+		Date:                s.now().Unix(),
+		ReplyToMessage:      quoted,
+		ReplyMarkup:         markup,
+		Invoice:             &invoice,
 		HasProtectedContent: truthy(params.Get("protect_content")),
 	}
 	stored := chat.appendLocked(msg, true, "", false)
@@ -127,6 +111,29 @@ func (s *Server) sendInvoice(w http.ResponseWriter, method string, params url.Va
 	result := stored.clone()
 	s.mu.Unlock()
 	s.writeResult(w, method, params, result)
+}
+
+func readInvoice(params url.Values) (botapi.Invoice, string) {
+	if problem := invoiceFieldProblem(params); problem != "" {
+		return botapi.Invoice{}, problem
+	}
+	prices, problem := parsePrices(params.Get("prices"))
+	if problem != "" {
+		return botapi.Invoice{}, problem
+	}
+	if problem := invoiceLimitProblem(params, prices); problem != "" {
+		return botapi.Invoice{}, problem
+	}
+	invoice := botapi.Invoice{
+		Title:          cutRunes(params.Get("title"), invoiceTitleMax),
+		Description:    cutRunes(params.Get("description"), invoiceDescriptionMax),
+		StartParameter: params.Get("start_parameter"),
+		Currency:       params.Get("currency"),
+	}
+	for _, price := range prices {
+		invoice.TotalAmount += price.Amount
+	}
+	return invoice, ""
 }
 
 // payLabel is the text of the Pay button Telegram puts on an invoice sent
@@ -320,7 +327,7 @@ func (s *Server) refundStarPayment(w http.ResponseWriter, method string, params 
 	s.mu.Lock()
 	charge := s.starCharges[id]
 	switch {
-	case charge.payment == nil || charge.buyerID != userID:
+	case charge.payment == nil || charge.buyer.ID != userID:
 		s.mu.Unlock()
 		s.writeError(w, method, params, http.StatusBadRequest, "Bad Request: CHARGE_ID_INVALID", 0)
 		return
@@ -353,6 +360,12 @@ func (s *Server) chargeLocked(pending *preCheckout) {
 		TelegramPaymentChargeID: id,
 		ProviderPaymentChargeID: "provider-charge-" + strconv.Itoa(s.nextCharge),
 	}
+	if pending.subscriptionPeriod != 0 {
+		payment.IsRecurring = true
+		payment.IsFirstRecurring = true
+		payment.SubscriptionExpirationDate = s.now().Unix() + pending.subscriptionPeriod
+		s.subscriptions[id] = starSubscription{expires: payment.SubscriptionExpirationDate}
+	}
 	s.appendPaymentLocked(pending.chat, &q.From, payment, nil)
 }
 
@@ -370,27 +383,37 @@ func (s *Server) nextChargeIDLocked() string {
 // appendPaymentLocked stores a payment service message and queues it as the
 // message update Telegram sends for it. Caller holds s.mu.
 func (s *Server) appendPaymentLocked(chatID int64, from *botapi.User, payment *botapi.SuccessfulPayment, refund *botapi.RefundedPayment) (int, int) {
+	date := s.now().Unix()
 	if payment != nil && payment.Currency == xtrCurrency {
 		id := payment.TelegramPaymentChargeID
 		charge := s.starCharges[id]
 		if charge.payment == nil {
 			charge.chatID = chatID
-			charge.buyerID = from.ID
+			charge.buyer = *from
 			charge.payment = payment
 			s.starCharges[id] = charge
+			s.recordStarTransactionLocked(charge, date, false)
+			if charge.refunded {
+				s.recordStarTransactionLocked(charge, date, true)
+			}
 		}
 	}
 	if refund != nil && refund.Currency == xtrCurrency {
 		id := refund.TelegramPaymentChargeID
 		charge := s.starCharges[id]
-		charge.refunded = true
-		s.starCharges[id] = charge
+		if !charge.refunded {
+			charge.refunded = true
+			s.starCharges[id] = charge
+			if charge.payment != nil {
+				s.recordStarTransactionLocked(charge, date, true)
+			}
+		}
 	}
 	chat := s.ensureChatLocked(chatID, "", "", nil)
 	msg := &botapi.Message{
 		From:              from,
 		Chat:              chat.wire(),
-		Date:              s.now().Unix(),
+		Date:              date,
 		SuccessfulPayment: payment,
 		RefundedPayment:   refund,
 	}
@@ -407,6 +430,8 @@ type InvoicePay struct {
 	// MessageID names the invoice to pay; the newest one carrying an invoice
 	// is the one when it is left out.
 	MessageID int `json:"message_id,omitempty"`
+	// InvoiceLink is a link from createInvoiceLink. It takes the place of MessageID.
+	InvoiceLink string `json:"invoice_link,omitempty"`
 }
 
 // PayInvoice mints the pre_checkout_query Telegram sends when the person
@@ -430,13 +455,26 @@ func (s *Server) PayInvoice(in InvoicePay) (updateID int, queryID string, err er
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	chat := s.chats[in.ChatID]
-	if chat == nil {
-		return 0, "", fmt.Errorf("chat %d has no messages", in.ChatID)
-	}
-	target, err := s.invoiceToPayLocked(chat, in.MessageID)
-	if err != nil {
-		return 0, "", err
+	var invoice linkedInvoice
+	if in.InvoiceLink != "" {
+		if in.MessageID != 0 || in.ChatID != in.UserID || in.UserID <= 0 {
+			return 0, "", errors.New("invoice links are paid in the buyer's private chat without a message_id")
+		}
+		var found bool
+		invoice, found = s.invoiceLinks[in.InvoiceLink]
+		if !found {
+			return 0, "", errors.New("invoice link not found")
+		}
+	} else {
+		chat := s.chats[in.ChatID]
+		if chat == nil {
+			return 0, "", fmt.Errorf("chat %d has no messages", in.ChatID)
+		}
+		target, err := s.invoiceToPayLocked(chat, in.MessageID)
+		if err != nil {
+			return 0, "", err
+		}
+		invoice = linkedInvoice{currency: target.msg.Invoice.Currency, amount: target.msg.Invoice.TotalAmount, payload: target.invoicePayload}
 	}
 	s.nextPreCheckout++
 	id := "pcq-" + strconv.Itoa(s.nextPreCheckout)
@@ -444,11 +482,11 @@ func (s *Server) PayInvoice(in InvoicePay) (updateID int, queryID string, err er
 	query := botapi.PreCheckoutQuery{
 		ID:             id,
 		From:           from,
-		Currency:       target.msg.Invoice.Currency,
-		TotalAmount:    target.msg.Invoice.TotalAmount,
-		InvoicePayload: target.invoicePayload,
+		Currency:       invoice.currency,
+		TotalAmount:    invoice.amount,
+		InvoicePayload: invoice.payload,
 	}
-	s.preCheckouts[id] = &preCheckout{chat: in.ChatID, query: query}
+	s.preCheckouts[id] = &preCheckout{chat: in.ChatID, query: query, subscriptionPeriod: invoice.subscriptionPeriod}
 	return s.pushUpdateLocked(botapi.Update{PreCheckoutQuery: &query}), id, nil
 }
 
