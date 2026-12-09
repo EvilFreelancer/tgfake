@@ -422,6 +422,13 @@ func (s *Server) editMedia(w http.ResponseWriter, req *http.Request, method stri
 	if problem == "" {
 		problem = validateKeyboard(markup, target.msg.Chat.Type, false)
 	}
+	if target.msg.Dice != nil && problem == "" {
+		if strings.EqualFold(method, "editMessageMedia") {
+			problem = "Bad Request: message media can't be edited"
+		} else {
+			problem = "Bad Request: message can't be edited"
+		}
+	}
 	if target.file == nil && target.msg.Widget == nil && replacement == nil && problem == "" {
 		problem = "Bad Request: there is no caption in the message to edit"
 	}

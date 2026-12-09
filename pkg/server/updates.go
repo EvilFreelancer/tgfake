@@ -34,8 +34,8 @@ type IncomingMessage struct {
 	Sticker             *botapi.Sticker        `json:"sticker,omitempty"`
 	MessageThreadID     int                    `json:"message_thread_id,omitempty"`
 	IsTopicMessage      bool                   `json:"is_topic_message,omitempty"`
-	// Dice makes the message a throw of an animated emoji, with no text. A zero
-	// Value is drawn from the emoji's range, no Emoji throws the die.
+	// Dice makes the message a throw of an animated emoji, with no text. In a Go
+	// fixture a zero Value is drawn from the emoji's range, no Emoji throws the die.
 	Dice *botapi.Dice `json:"dice,omitempty"`
 }
 

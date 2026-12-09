@@ -112,11 +112,12 @@ func writeClock(w http.ResponseWriter, now time.Time) {
 }
 
 func (s *Server) simMessage(w http.ResponseWriter, r *http.Request) {
-	var in IncomingMessage
-	if !readJSON(w, r, &in) {
+	var raw incomingMessageJSON
+	if !readJSON(w, r, &raw) {
 		return
 	}
-	if problem := diceProblem(in); problem != "" {
+	in, valueSupplied := raw.message()
+	if problem := diceProblem(in, valueSupplied); problem != "" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": problem})
 		return
 	}

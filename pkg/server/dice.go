@@ -8,6 +8,34 @@ import (
 	"github.com/EvilFreelancer/tgfake/pkg/botapi"
 )
 
+// incomingDiceJSON is the HTTP form of a throw: unlike the wire object it
+// keeps whether value was supplied, so an explicit zero is refused rather than
+// mistaken for an omitted value.
+type incomingDiceJSON struct {
+	Emoji string `json:"emoji"`
+	Value *int   `json:"value"`
+}
+
+// incomingMessageJSON shadows Dice of IncomingMessage at the outer level; the
+// embedded message keeps every other field of the simulation request.
+type incomingMessageJSON struct {
+	IncomingMessage
+	Dice *incomingDiceJSON `json:"dice,omitempty"`
+}
+
+func (in incomingMessageJSON) message() (IncomingMessage, bool) {
+	out := in.IncomingMessage
+	supplied := false
+	if in.Dice != nil {
+		out.Dice = &botapi.Dice{Emoji: in.Dice.Emoji}
+		if in.Dice.Value != nil {
+			out.Dice.Value = *in.Dice.Value
+			supplied = true
+		}
+	}
+	return out, supplied
+}
+
 // diceFaces is the highest value of each emoji Telegram throws as a dice: a
 // throw lands on a value from 1 up to it.
 var diceFaces = map[string]int{"🎲": 6, "🎯": 6, "🎳": 6, "🏀": 5, "⚽": 5, "🎰": 64}
@@ -24,10 +52,10 @@ var diceModifiers = strings.NewReplacer("︎", "", "️", "")
 
 // diceEmoji is the emoji a throw is delivered with.
 func diceEmoji(raw string) string {
-	if emoji := diceModifiers.Replace(raw); emoji != "" {
-		return emoji
+	if raw == "" {
+		return defaultDiceEmoji
 	}
-	return defaultDiceEmoji
+	return diceModifiers.Replace(raw)
 }
 
 // thrownDice returns a copy of a throw as Telegram delivers it: the emoji
@@ -45,8 +73,9 @@ func thrownDice(in *botapi.Dice) *botapi.Dice {
 }
 
 // diceProblem is why the simulation API refuses the throw of a message, or ""
-// when it has none or the throw is one Telegram could deliver.
-func diceProblem(in IncomingMessage) string {
+// when it has none or the throw is one Telegram could deliver. A missing value
+// draws one; an explicitly supplied zero is outside every range.
+func diceProblem(in IncomingMessage, valueSupplied bool) string {
 	if in.Dice == nil {
 		return ""
 	}
@@ -58,7 +87,7 @@ func diceProblem(in IncomingMessage) string {
 	if !ok {
 		return "dice emoji must be one of " + diceEmojiList
 	}
-	if in.Dice.Value < 0 || in.Dice.Value > faces {
+	if in.Dice.Value < 0 || in.Dice.Value > faces || (valueSupplied && in.Dice.Value == 0) {
 		return "dice value of " + emoji + " must be from 1 to " + strconv.Itoa(faces)
 	}
 	return ""

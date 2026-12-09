@@ -33,6 +33,18 @@ func TestDiceValueOutsideTheEmojiRangeIsRefused(t *testing.T) {
 	}
 }
 
+func TestDiceExplicitZeroValueIsRefused(t *testing.T) {
+	s := newStand(t, Options{})
+	code, body := s.sim("POST", "/sim/message", map[string]any{"dice": map[string]any{"emoji": "🎲", "value": 0}})
+	if code != 400 || body["error"] != "dice value of 🎲 must be from 1 to 6" {
+		t.Fatalf("explicit zero: %d %v", code, body)
+	}
+	code, body = s.sim("POST", "/sim/message", map[string]any{"dice": map[string]any{"emoji": "🎲"}})
+	if code != 200 {
+		t.Fatalf("omitted value: %d %v", code, body)
+	}
+}
+
 func TestDiceAcceptsTheHighestValueOfEachEmoji(t *testing.T) {
 	s := newStand(t, Options{})
 	for emoji, faces := range map[string]int{"🎲": 6, "🎯": 6, "🎳": 6, "🏀": 5, "⚽": 5, "🎰": 64} {
@@ -48,7 +60,7 @@ func TestDiceAcceptsTheHighestValueOfEachEmoji(t *testing.T) {
 
 func TestDiceEmojiOutsideTheSixIsRefused(t *testing.T) {
 	s := newStand(t, Options{})
-	for _, emoji := range []string{"🃏", "dice", "🎲🎲", "6"} {
+	for _, emoji := range []string{"🃏", "dice", "🎲🎲", "6", "️"} {
 		code, body := s.sim("POST", "/sim/message", map[string]any{"dice": map[string]any{"emoji": emoji, "value": 1}})
 		if code != 400 || body["error"] != "dice emoji must be one of 🎲 🎯 🎳 🏀 ⚽ 🎰" {
 			t.Fatalf("%q: %d %v", emoji, code, body)
@@ -197,6 +209,74 @@ func TestBotForwardKeepsTheThrow(t *testing.T) {
 	dice, _ := forwarded["dice"].(map[string]any)
 	if dice["emoji"] != "🎰" || dice["value"] != float64(64) || forwarded["forward_origin"] == nil {
 		t.Fatalf("forwarded = %v", forwarded)
+	}
+}
+
+func TestBotCopyThrowsAgainAndIgnoresANewCaption(t *testing.T) {
+	s := newStand(t, Options{})
+	_, answer := s.sim("POST", "/sim/message", map[string]any{"dice": map[string]any{"emoji": "🎲", "value": 4}})
+	id := strconv.Itoa(int(answer["message_id"].(float64)))
+	code, body := s.call("copyMessage", url.Values{"chat_id": {"4242"}, "from_chat_id": {"4242"}, "message_id": {id}, "caption": {"four"}})
+	if code != 200 {
+		t.Fatalf("copyMessage: %d %v", code, body)
+	}
+	message := s.fake.Chat(4242).Messages[len(s.fake.Chat(4242).Messages)-1]
+	if message.Dice == nil || message.Caption != "" || message.Text != "" {
+		t.Fatalf("copy caption changed the throw: %+v", message)
+	}
+	if message.Dice.Emoji != "🎲" || message.Dice.Value < 1 || message.Dice.Value > 6 {
+		t.Fatalf("copy did not throw again: %+v", message.Dice)
+	}
+
+	_, textMessageID := s.fake.InjectMessage(IncomingMessage{Text: "plain"})
+	textID := strconv.Itoa(textMessageID)
+	code, body = s.call("copyMessage", url.Values{"chat_id": {"4242"}, "from_chat_id": {"4242"}, "message_id": {textID}, "caption": {"caption"}})
+	if code != 200 {
+		t.Fatalf("copyMessage text: %d %v", code, body)
+	}
+	message = s.fake.Chat(4242).Messages[len(s.fake.Chat(4242).Messages)-1]
+	if message.Text != "plain" || message.Caption != "" {
+		t.Fatalf("copy caption changed text: %+v", message)
+	}
+}
+
+func TestBotCannotEditTheContentOfAForwardedThrow(t *testing.T) {
+	s := newStand(t, Options{})
+	_, answer := s.sim("POST", "/sim/message", map[string]any{"dice": map[string]any{"emoji": "🎲", "value": 4}})
+	id := strconv.Itoa(int(answer["message_id"].(float64)))
+	for _, relay := range []string{"forwardMessage", "copyMessage"} {
+		code, body := s.call(relay, url.Values{"chat_id": {"4242"}, "from_chat_id": {"4242"}, "message_id": {id}})
+		if code != 200 {
+			t.Fatalf("%s: %d %v", relay, code, body)
+		}
+		own := strconv.Itoa(int(result(t, body)["message_id"].(float64)))
+		code, body = s.call("editMessageText", url.Values{"chat_id": {"4242"}, "message_id": {own}, "text": {"four"}})
+		if code != 400 || body["description"] != "Bad Request: message can't be edited" {
+			t.Fatalf("%s editMessageText: %d %v", relay, code, body)
+		}
+		code, body = s.call("editMessageCaption", url.Values{"chat_id": {"4242"}, "message_id": {own}, "caption": {"four"}})
+		if code != 400 || body["description"] != "Bad Request: message can't be edited" {
+			t.Fatalf("%s editMessageCaption: %d %v", relay, code, body)
+		}
+		code, body = s.upload("editMessageMedia", map[string]string{
+			"chat_id":    "4242",
+			"message_id": own,
+			"media":      `{"type":"document","media":"attach://doc","caption":"four"}`,
+		}, "doc", "four.txt", []byte("four"))
+		if code != 400 || body["description"] != "Bad Request: message media can't be edited" {
+			t.Fatalf("%s editMessageMedia: %d %v", relay, code, body)
+		}
+		message := s.fake.Chat(4242).Messages[len(s.fake.Chat(4242).Messages)-1]
+		if message.Dice == nil || message.Text != "" || message.Document != nil {
+			t.Fatalf("%s edit changed the throw: %+v", relay, message)
+		}
+		if relay == "copyMessage" {
+			markup := `{"inline_keyboard":[[{"text":"Again","callback_data":"again"}]]}`
+			code, body = s.call("editMessageReplyMarkup", url.Values{"chat_id": {"4242"}, "message_id": {own}, "reply_markup": {markup}})
+			if code != 200 {
+				t.Fatalf("copy editMessageReplyMarkup: %d %v", code, body)
+			}
+		}
 	}
 }
 

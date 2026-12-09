@@ -122,11 +122,11 @@ A `dice` makes the message a throw of an animated emoji, delivered the way Teleg
 | `⚽` | a football shot | 1 to 5 |
 | `🎰` | a slot machine | 1 to 64 |
 
-- `value` is optional: when it is missing or `0`, the stand draws one from the emoji's range, and the answer names it.
+- `value` is optional: when it is missing, the stand draws one from the emoji's range, and the answer names it. An explicit `0` is not a missing value and is outside every range.
 - `emoji` is optional too and defaults to the die, as Telegram's `sendDice` does. A variation selector is dropped, as Telegram drops it: `⚽️` (U+26BD U+FE0F) arrives as `⚽`.
 - An emoji outside the table is refused with `400 dice emoji must be one of 🎲 🎯 🎳 🏀 ⚽ 🎰`, and a value outside the emoji's range with `400 dice value of <emoji> must be from 1 to <highest value>`.
 - A dice message has no text: a `text`, `mention`, `entities` or `sticker` next to `dice` is refused with `400 a dice message has no text, mention, entities or sticker`.
-- With `forward_origin` the throw is a forward. Telegram keeps the value of the original throw on a forward, so the update carries the `dice` as given next to its `forward_origin`. `reply_to_message_id`, `sender_chat` and the forum-topic fields combine with a throw as they do with a text.
+- With `forward_origin` the throw is a forward. Telegram keeps the value of the original throw on a forward, so the update carries the `dice` as given next to its `forward_origin`. A bot's copy of a throw is a new throw instead. `reply_to_message_id`, `sender_chat` and the forum-topic fields combine with a throw as they do with a text.
 - A throw cannot be edited: `POST /sim/message/edit` answers `400 Bad Request: message can't be edited`.
 
 A throw of the slot machine in a group, its value drawn by the stand:
