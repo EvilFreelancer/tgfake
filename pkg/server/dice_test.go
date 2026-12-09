@@ -39,6 +39,10 @@ func TestDiceExplicitZeroValueIsRefused(t *testing.T) {
 	if code != 400 || body["error"] != "dice value of 🎲 must be from 1 to 6" {
 		t.Fatalf("explicit zero: %d %v", code, body)
 	}
+	code, body = s.sim("POST", "/sim/message", map[string]any{"dice": map[string]any{"emoji": "🎲", "value": nil}})
+	if code != 400 || body["error"] != "dice value must be an integer" {
+		t.Fatalf("explicit null: %d %v", code, body)
+	}
 	code, body = s.sim("POST", "/sim/message", map[string]any{"dice": map[string]any{"emoji": "🎲"}})
 	if code != 200 {
 		t.Fatalf("omitted value: %d %v", code, body)
@@ -60,7 +64,7 @@ func TestDiceAcceptsTheHighestValueOfEachEmoji(t *testing.T) {
 
 func TestDiceEmojiOutsideTheSixIsRefused(t *testing.T) {
 	s := newStand(t, Options{})
-	for _, emoji := range []string{"🃏", "dice", "🎲🎲", "6", "️"} {
+	for _, emoji := range []string{"🃏", "dice", "🎲🎲", "6", "️", "️🎲️️", "🎲️️"} {
 		code, body := s.sim("POST", "/sim/message", map[string]any{"dice": map[string]any{"emoji": emoji, "value": 1}})
 		if code != 400 || body["error"] != "dice emoji must be one of 🎲 🎯 🎳 🏀 ⚽ 🎰" {
 			t.Fatalf("%q: %d %v", emoji, code, body)

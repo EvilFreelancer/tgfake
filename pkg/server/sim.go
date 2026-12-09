@@ -116,8 +116,8 @@ func (s *Server) simMessage(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &raw) {
 		return
 	}
-	in, valueSupplied := raw.message()
-	if problem := diceProblem(in, valueSupplied); problem != "" {
+	in, valueSupplied, valueNull := raw.message()
+	if problem := diceProblem(in, valueSupplied, valueNull); problem != "" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": problem})
 		return
 	}

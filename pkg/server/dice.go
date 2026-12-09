@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"math/rand/v2"
 	"strconv"
 	"strings"
@@ -8,12 +9,29 @@ import (
 	"github.com/EvilFreelancer/tgfake/pkg/botapi"
 )
 
+// incomingDiceValue keeps the three JSON states of value apart: absent,
+// explicit null and an integer.
+type incomingDiceValue struct {
+	supplied bool
+	null     bool
+	value    int
+}
+
+func (value *incomingDiceValue) UnmarshalJSON(raw []byte) error {
+	value.supplied = true
+	if string(raw) == "null" {
+		value.null = true
+		return nil
+	}
+	return json.Unmarshal(raw, &value.value)
+}
+
 // incomingDiceJSON is the HTTP form of a throw: unlike the wire object it
-// keeps whether value was supplied, so an explicit zero is refused rather than
-// mistaken for an omitted value.
+// keeps whether value was supplied, so an explicit zero or null is refused
+// rather than mistaken for an omitted value.
 type incomingDiceJSON struct {
-	Emoji string `json:"emoji"`
-	Value *int   `json:"value"`
+	Emoji string            `json:"emoji"`
+	Value incomingDiceValue `json:"value"`
 }
 
 // incomingMessageJSON shadows Dice of IncomingMessage at the outer level; the
@@ -23,17 +41,16 @@ type incomingMessageJSON struct {
 	Dice *incomingDiceJSON `json:"dice,omitempty"`
 }
 
-func (in incomingMessageJSON) message() (IncomingMessage, bool) {
+func (in incomingMessageJSON) message() (IncomingMessage, bool, bool) {
 	out := in.IncomingMessage
 	supplied := false
+	null := false
 	if in.Dice != nil {
-		out.Dice = &botapi.Dice{Emoji: in.Dice.Emoji}
-		if in.Dice.Value != nil {
-			out.Dice.Value = *in.Dice.Value
-			supplied = true
-		}
+		out.Dice = &botapi.Dice{Emoji: in.Dice.Emoji, Value: in.Dice.Value.value}
+		supplied = in.Dice.Value.supplied
+		null = in.Dice.Value.null
 	}
-	return out, supplied
+	return out, supplied, null
 }
 
 // diceFaces is the highest value of each emoji Telegram throws as a dice: a
@@ -58,6 +75,25 @@ func diceEmoji(raw string) string {
 	return diceModifiers.Replace(raw)
 }
 
+// validDiceEmoji normalises the only spelling variants Telegram accepts: the
+// emoji itself or the emoji with one trailing variation selector.
+func validDiceEmoji(raw string) (string, bool) {
+	if raw == "" {
+		return defaultDiceEmoji, true
+	}
+	if _, ok := diceFaces[raw]; ok {
+		return raw, true
+	}
+	for emoji := range diceFaces {
+		for _, selector := range []string{"\ufe0e", "\ufe0f"} {
+			if raw == emoji+selector {
+				return emoji, true
+			}
+		}
+	}
+	return "", false
+}
+
 // thrownDice returns a copy of a throw as Telegram delivers it: the emoji
 // without variation selectors, the die when none is named, and a zero value
 // drawn from the emoji's range. A nil throw stays nil.
@@ -74,19 +110,22 @@ func thrownDice(in *botapi.Dice) *botapi.Dice {
 
 // diceProblem is why the simulation API refuses the throw of a message, or ""
 // when it has none or the throw is one Telegram could deliver. A missing value
-// draws one; an explicitly supplied zero is outside every range.
-func diceProblem(in IncomingMessage, valueSupplied bool) string {
+// draws one; explicit zero and null are not missing values.
+func diceProblem(in IncomingMessage, valueSupplied, valueNull bool) string {
 	if in.Dice == nil {
 		return ""
 	}
 	if in.Text != "" || in.Mention || len(in.Entities) > 0 || in.Sticker != nil {
 		return "a dice message has no text, mention, entities or sticker"
 	}
-	emoji := diceEmoji(in.Dice.Emoji)
-	faces, ok := diceFaces[emoji]
-	if !ok {
+	if valueNull {
+		return "dice value must be an integer"
+	}
+	emoji, valid := validDiceEmoji(in.Dice.Emoji)
+	if !valid {
 		return "dice emoji must be one of " + diceEmojiList
 	}
+	faces := diceFaces[emoji]
 	if in.Dice.Value < 0 || in.Dice.Value > faces || (valueSupplied && in.Dice.Value == 0) {
 		return "dice value of " + emoji + " must be from 1 to " + strconv.Itoa(faces)
 	}
