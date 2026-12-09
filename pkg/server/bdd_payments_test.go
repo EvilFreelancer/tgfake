@@ -87,6 +87,19 @@ func TestPaymentsFeature(t *testing.T) {
 				}
 				return nil
 			})
+			sc.When(`^the bot refunds the Stars charge$`, func() error {
+				paid := successfulPayment(stand)
+				if paid == nil {
+					return fmt.Errorf("no successful payment to refund")
+				}
+				status, body := stand.call("refundStarPayment", url.Values{
+					"user_id": {"4242"}, "telegram_payment_charge_id": {paid.TelegramPaymentChargeID},
+				})
+				if status != 200 || body["result"] != true {
+					return fmt.Errorf("refundStarPayment: %d %v", status, body)
+				}
+				return nil
+			})
 			sc.Then(`^the chat shows a successful payment of 150 Stars for order-7$`, func() error {
 				paid := successfulPayment(stand)
 				if paid == nil {

@@ -142,6 +142,8 @@ func (s *Server) serveBotAPI(w http.ResponseWriter, r *http.Request) {
 		s.sendInvoice(w, method, params)
 	case "answerprecheckoutquery":
 		s.answerPreCheckoutQuery(w, method, params)
+	case "refundstarpayment":
+		s.refundStarPayment(w, method, params)
 	case "sendrichmessage":
 		s.sendRichMessage(w, method, params)
 	case "sendrichmessagedraft":

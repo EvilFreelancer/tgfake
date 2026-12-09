@@ -229,6 +229,106 @@ func TestAnswerPreCheckoutQuery_ReadsOkAsTelegramDoes(t *testing.T) {
 	}
 }
 
+func TestRefundStarPayment_RefusalsAndReplay(t *testing.T) {
+	s := newStand(t, Options{})
+	if err := starsInvoice(s, nil); err != nil {
+		t.Fatal(err)
+	}
+	_, queryID, err := s.fake.PayInvoice(InvoicePay{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := answerCheckout(s, queryID, "true", ""); err != nil {
+		t.Fatal(err)
+	}
+	paid := successfulPayment(s)
+	if paid == nil {
+		t.Fatal("no successful payment")
+	}
+	chargeID := paid.TelegramPaymentChargeID
+	refund := func(userID, id string) (int, map[string]any) {
+		return s.call("refundStarPayment", url.Values{"user_id": {userID}, "telegram_payment_charge_id": {id}})
+	}
+	for _, c := range []struct{ userID, chargeID, description string }{
+		{"0", chargeID, "Bad Request: invalid user_id specified"},
+		{"4242", "", `Bad Request: parameter "telegram_payment_charge_id" is required`},
+		{"4243", chargeID, "Bad Request: CHARGE_ID_INVALID"},
+		{"4242", "unknown", "Bad Request: CHARGE_ID_INVALID"},
+	} {
+		if status, body := refund(c.userID, c.chargeID); status != http.StatusBadRequest || body["description"] != c.description {
+			t.Fatalf("refund %q for %q: %d %v", c.chargeID, c.userID, status, body)
+		}
+	}
+	if status, body := refund("4242", chargeID); status != http.StatusOK || body["result"] != true {
+		t.Fatalf("refund: %d %v", status, body)
+	}
+	if status, body := refund("4242", chargeID); status != http.StatusBadRequest || body["description"] != "Bad Request: CHARGE_ALREADY_REFUNDED" {
+		t.Fatalf("second refund: %d %v", status, body)
+	}
+	_, body := s.call("getUpdates", nil)
+	refunds := 0
+	for _, update := range updates(t, body) {
+		message, _ := update["message"].(map[string]any)
+		if r, ok := message["refunded_payment"].(map[string]any); ok {
+			refunds++
+			if r["currency"] != "XTR" || r["total_amount"] != float64(150) || r["invoice_payload"] != "order-7" ||
+				r["telegram_payment_charge_id"] != chargeID || r["provider_payment_charge_id"] != paid.ProviderPaymentChargeID {
+				t.Fatalf("refund update: %v", update)
+			}
+		}
+	}
+	if refunds != 1 {
+		t.Fatalf("refund updates: got %d, want 1", refunds)
+	}
+}
+
+func TestRefundStarPayment_InjectedRefundBeforeDelivery(t *testing.T) {
+	s := newStand(t, Options{})
+	if err := starsInvoice(s, nil); err != nil {
+		t.Fatal(err)
+	}
+	const chargeID = "outside-charge"
+	for _, kind := range []string{"refunded", "successful"} {
+		if _, _, err := s.fake.InjectPayment(IncomingPayment{Kind: kind, TelegramPaymentChargeID: chargeID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status, body := s.call("refundStarPayment", url.Values{
+		"user_id": {"4242"}, "telegram_payment_charge_id": {chargeID},
+	})
+	if status != http.StatusBadRequest || body["description"] != "Bad Request: CHARGE_ALREADY_REFUNDED" {
+		t.Fatalf("injected refund is already recorded: %d %v", status, body)
+	}
+}
+
+func TestRefundStarPayment_GeneratedChargeSkipsInjectedID(t *testing.T) {
+	s := newStand(t, Options{})
+	if err := starsInvoice(s, nil); err != nil {
+		t.Fatal(err)
+	}
+	const injectedID = "charge-1"
+	if _, _, err := s.fake.InjectPayment(IncomingPayment{Kind: "refunded", TelegramPaymentChargeID: injectedID}); err != nil {
+		t.Fatal(err)
+	}
+	_, queryID, err := s.fake.PayInvoice(InvoicePay{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := answerCheckout(s, queryID, "true", ""); err != nil {
+		t.Fatal(err)
+	}
+	paid := successfulPayment(s)
+	if paid == nil || paid.TelegramPaymentChargeID == injectedID {
+		t.Fatalf("expected a fresh charge ID, got %v", paid)
+	}
+	status, body := s.call("refundStarPayment", url.Values{
+		"user_id": {"4242"}, "telegram_payment_charge_id": {paid.TelegramPaymentChargeID},
+	})
+	if status != http.StatusOK || body["result"] != true {
+		t.Fatalf("refund of generated charge: %d %v", status, body)
+	}
+}
+
 func TestPreCheckoutQuery_TakesOneAnswer(t *testing.T) {
 	s := newStand(t, Options{})
 	form := starsInvoiceForm()

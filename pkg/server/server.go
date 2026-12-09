@@ -124,6 +124,7 @@ type Server struct {
 	// answered. A query takes exactly one answer, as a callback query does.
 	preCheckouts    map[string]*preCheckout
 	nextPreCheckout int
+	starCharges     map[string]starCharge
 	nextCharge      int // numbers the charge ids of payment service messages
 	files           map[string]*storedFile
 	nextFileID      int
@@ -188,6 +189,7 @@ func New(opts Options) *Server {
 		faults:         map[string]*Fault{},
 		cbqChat:        map[string]int64{},
 		preCheckouts:   map[string]*preCheckout{},
+		starCharges:    map[string]starCharge{},
 		files:          map[string]*storedFile{},
 		clockBase:      clockBase,
 		chatMenus:      map[int64]*botapi.MenuButton{},
@@ -256,10 +258,10 @@ func (s *Server) Reset() {
 	s.commandLists = map[commandKey][]botapi.BotCommand{}
 	s.nextCbq = 0
 	s.cbqChat = map[string]int64{}
-	// Pre-checkout ids keep growing: an answer to a query minted before the
-	// reset must not reach the query minted after it under the same id.
+	// Keep pre-checkout and charge ids advancing so a request issued before
+	// reset cannot change a query or charge created after it.
 	s.preCheckouts = map[string]*preCheckout{}
-	s.nextCharge = 0
+	s.starCharges = map[string]starCharge{}
 	s.files = map[string]*storedFile{}
 	s.nextFileID = 0
 	s.defaultMenu = nil

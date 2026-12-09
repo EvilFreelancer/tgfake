@@ -12,8 +12,8 @@ purpose. No token, no phone, no network.
   `offset` and `allowed_updates`, `sendMessage`, `editMessageText`,
   `answerCallbackQuery`, file downloads, photos/video/audio/voice and albums,
   copy/forward operations, inline results, webhooks, chat information, bot
-  commands per scope and language, invoices with the pre-checkout query and
-  the payment service message, the menu button, HTML widgets with shared and
+  commands per scope and language, invoices with pre-checkout and payment
+  updates, Stars refunds, the menu button, HTML widgets with shared and
   per-chat state and widget queries, and the Bot API 10.1 rich messages and
   drafts with the 10.3 Stop button. Forms, JSON and multipart
   are all accepted, so any Bot API library works unchanged.

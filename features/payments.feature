@@ -27,6 +27,14 @@ Feature: The offline Telegram stand carries a bot's payments
     And the charge is returned
     Then the chat shows a refund of 150 Stars for order-7
 
+  Scenario: A bot refunds a completed Stars payment
+    Given an offline Telegram stand
+    When the bot sends an invoice for 150 Stars with payload order-7
+    And the person pays it
+    And the bot confirms the pre-checkout
+    And the bot refunds the Stars charge
+    Then the chat shows a refund of 150 Stars for order-7
+
   Scenario: An invoice keyboard leads with the Pay button
     Given an offline Telegram stand
     When the bot sends an invoice with a Pay button and a cancel button

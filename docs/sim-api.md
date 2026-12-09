@@ -329,6 +329,8 @@ curl -s -X POST $O/sim/invoice/pay -d '{"chat_id": 4242}'
 
 A payment service message arrives without a pre-checkout this stand watched: a charge taken elsewhere, or a charge returned. It is stored in the chat and queued as a `message` update.
 
+For a bot-initiated refund, call [`refundStarPayment`](bot-api.md#payments) with the original charge ID and payer. An injected Stars refund also records that the charge has already been refunded.
+
 | Field | Type | Default | Meaning |
 |-------|------|---------|---------|
 | `kind` | string | `successful` | `successful` or `refunded`. |

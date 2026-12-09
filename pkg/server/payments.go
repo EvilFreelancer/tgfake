@@ -14,14 +14,13 @@ import (
 )
 
 // Payments are the invoice a bot sends and the charge Telegram reports back.
-// The bot only ever sees three things: its own sendInvoice, the
-// pre_checkout_query the person's tap on Pay produces, and the service message
-// that carries the charge once it is taken or returned. The stand models those
-// three and nothing of the provider: a card gateway, shipping and order info
-// are outside what a bot can observe before the charge.
+// The stand models invoices, pre-checkout queries and the service messages for
+// the resulting charges and refunds. Provider and shipping details are outside
+// this simulation.
 //
 //	sendInvoice               a Message with an Invoice
 //	answerPreCheckoutQuery    one answer per query, as for a callback
+//	refundStarPayment         one refund per successful Stars charge
 //	pre_checkout_query        an update of its own kind
 //	successful_payment        a service message in the chat
 //	refunded_payment          a service message in the chat
@@ -47,6 +46,13 @@ const (
 type preCheckout struct {
 	chat  int64
 	query botapi.PreCheckoutQuery
+}
+
+type starCharge struct {
+	chatID   int64
+	buyerID  int64
+	payment  *botapi.SuccessfulPayment
+	refunded bool
 }
 
 func (s *Server) sendInvoice(w http.ResponseWriter, method string, params url.Values) {
@@ -299,24 +305,87 @@ func (s *Server) answerPreCheckoutQuery(w http.ResponseWriter, method string, pa
 	s.writeResult(w, method, params, true)
 }
 
+func (s *Server) refundStarPayment(w http.ResponseWriter, method string, params url.Values) {
+	userID, err := strconv.ParseInt(params.Get("user_id"), 10, 64)
+	if err != nil || userID <= 0 {
+		s.writeError(w, method, params, http.StatusBadRequest, "Bad Request: invalid user_id specified", 0)
+		return
+	}
+	id := params.Get("telegram_payment_charge_id")
+	if id == "" {
+		s.writeError(w, method, params, http.StatusBadRequest, `Bad Request: parameter "telegram_payment_charge_id" is required`, 0)
+		return
+	}
+
+	s.mu.Lock()
+	charge := s.starCharges[id]
+	switch {
+	case charge.payment == nil || charge.buyerID != userID:
+		s.mu.Unlock()
+		s.writeError(w, method, params, http.StatusBadRequest, "Bad Request: CHARGE_ID_INVALID", 0)
+		return
+	case charge.refunded:
+		s.mu.Unlock()
+		s.writeError(w, method, params, http.StatusBadRequest, "Bad Request: CHARGE_ALREADY_REFUNDED", 0)
+		return
+	}
+	payment := charge.payment
+	s.appendPaymentLocked(charge.chatID, s.botUser(), nil, &botapi.RefundedPayment{
+		Currency:                payment.Currency,
+		TotalAmount:             payment.TotalAmount,
+		InvoicePayload:          payment.InvoicePayload,
+		TelegramPaymentChargeID: payment.TelegramPaymentChargeID,
+		ProviderPaymentChargeID: payment.ProviderPaymentChargeID,
+	})
+	s.mu.Unlock()
+	s.writeResult(w, method, params, true)
+}
+
 // chargeLocked delivers the successful_payment service message Telegram sends
 // once a pre-checkout is confirmed and the money is taken. Caller holds s.mu.
 func (s *Server) chargeLocked(pending *preCheckout) {
 	q := pending.query
-	s.nextCharge++
+	id := s.nextChargeIDLocked()
 	payment := &botapi.SuccessfulPayment{
 		Currency:                q.Currency,
 		TotalAmount:             q.TotalAmount,
 		InvoicePayload:          q.InvoicePayload,
-		TelegramPaymentChargeID: "charge-" + strconv.Itoa(s.nextCharge),
+		TelegramPaymentChargeID: id,
 		ProviderPaymentChargeID: "provider-charge-" + strconv.Itoa(s.nextCharge),
 	}
 	s.appendPaymentLocked(pending.chat, &q.From, payment, nil)
 }
 
+// nextChargeIDLocked skips IDs supplied by injected Stars payments or refunds.
+func (s *Server) nextChargeIDLocked() string {
+	for {
+		s.nextCharge++
+		id := "charge-" + strconv.Itoa(s.nextCharge)
+		if _, taken := s.starCharges[id]; !taken {
+			return id
+		}
+	}
+}
+
 // appendPaymentLocked stores a payment service message and queues it as the
 // message update Telegram sends for it. Caller holds s.mu.
 func (s *Server) appendPaymentLocked(chatID int64, from *botapi.User, payment *botapi.SuccessfulPayment, refund *botapi.RefundedPayment) (int, int) {
+	if payment != nil && payment.Currency == xtrCurrency {
+		id := payment.TelegramPaymentChargeID
+		charge := s.starCharges[id]
+		if charge.payment == nil {
+			charge.chatID = chatID
+			charge.buyerID = from.ID
+			charge.payment = payment
+			s.starCharges[id] = charge
+		}
+	}
+	if refund != nil && refund.Currency == xtrCurrency {
+		id := refund.TelegramPaymentChargeID
+		charge := s.starCharges[id]
+		charge.refunded = true
+		s.starCharges[id] = charge
+	}
 	chat := s.ensureChatLocked(chatID, "", "", nil)
 	msg := &botapi.Message{
 		From:              from,
@@ -325,7 +394,7 @@ func (s *Server) appendPaymentLocked(chatID int64, from *botapi.User, payment *b
 		SuccessfulPayment: payment,
 		RefundedPayment:   refund,
 	}
-	stored := chat.appendLocked(msg, false, "", false)
+	stored := chat.appendLocked(msg, from.IsBot, "", false)
 	return s.pushUpdateLocked(botapi.Update{Message: stored.clone()}), stored.msg.MessageID
 }
 
@@ -484,10 +553,11 @@ func (s *Server) InjectPayment(in IncomingPayment) (updateID, messageID int, err
 		upd, id := s.appendPaymentLocked(in.ChatID, paymentUser(in), nil, refund)
 		return upd, id, nil
 	}
-	s.nextCharge++
 	charge := in.TelegramPaymentChargeID
 	if charge == "" {
-		charge = "charge-" + strconv.Itoa(s.nextCharge)
+		charge = s.nextChargeIDLocked()
+	} else {
+		s.nextCharge++
 	}
 	provider := in.ProviderPaymentChargeID
 	if provider == "" {
