@@ -34,6 +34,9 @@ type IncomingMessage struct {
 	Sticker             *botapi.Sticker        `json:"sticker,omitempty"`
 	MessageThreadID     int                    `json:"message_thread_id,omitempty"`
 	IsTopicMessage      bool                   `json:"is_topic_message,omitempty"`
+	// Dice makes the message a throw of an animated emoji, with no text. In a Go
+	// fixture a zero Value is drawn from the emoji's range, no Emoji throws the die.
+	Dice *botapi.Dice `json:"dice,omitempty"`
 }
 
 // IncomingCallback is a tap on an inline keyboard button. The button is
@@ -159,6 +162,7 @@ func (s *Server) injectMessageLocked(in IncomingMessage) (updateID, messageID in
 		ForwardOrigin:       in.ForwardOrigin,
 		HasProtectedContent: in.HasProtectedContent,
 		Sticker:             in.Sticker,
+		Dice:                thrownDice(in.Dice),
 		MessageThreadID:     in.MessageThreadID,
 		IsTopicMessage:      in.IsTopicMessage,
 	}

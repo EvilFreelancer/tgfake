@@ -211,7 +211,11 @@ func (s *Server) relayMessages(w http.ResponseWriter, method string, params url.
 		} else {
 			copy.ForwardOrigin, copy.ViaBot = nil, nil
 			copy.ReplyMarkup = markup
-			if _, present := params["caption"]; present {
+			if copy.Dice != nil {
+				// Telegram throws a copied dice again; only a forward keeps the original value.
+				copy.Dice = thrownDice(&botapi.Dice{Emoji: copy.Dice.Emoji})
+			}
+			if _, present := params["caption"]; present && copiedMessageCanHaveCaption(copy) {
 				copy.Caption = params.Get("caption")
 			}
 			if truthy(params.Get("remove_caption")) {
@@ -237,6 +241,12 @@ func (s *Server) relayMessages(w http.ResponseWriter, method string, params url.
 	} else {
 		s.writeResult(w, method, params, results[0])
 	}
+}
+
+// copiedMessageCanHaveCaption is whether Telegram applies copyMessage's
+// replacement caption to a copied message kind.
+func copiedMessageCanHaveCaption(msg *botapi.Message) bool {
+	return len(msg.Photo) > 0 || msg.Document != nil || msg.Video != nil || msg.Animation != nil || msg.Audio != nil || msg.Voice != nil
 }
 
 func contentMessage(params url.Values, kind string) (*botapi.Message, string) {

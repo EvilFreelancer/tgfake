@@ -152,6 +152,7 @@ func (m *storedMessage) clone() *botapi.Message {
 	out.SenderChat = copyPointer(m.msg.SenderChat)
 	out.Video, out.Animation, out.Audio, out.Voice, out.VideoNote = copyPointer(m.msg.Video), copyPointer(m.msg.Animation), copyPointer(m.msg.Audio), copyPointer(m.msg.Voice), copyPointer(m.msg.VideoNote)
 	out.Location, out.Contact, out.Venue, out.WebAppData = copyPointer(m.msg.Location), copyPointer(m.msg.Contact), copyPointer(m.msg.Venue), copyPointer(m.msg.WebAppData)
+	out.Dice = copyPointer(m.msg.Dice)
 	out.ForumTopicCreated = copyPointer(m.msg.ForumTopicCreated)
 	out.Widget = copyPointer(m.msg.Widget)
 	out.ViaBot = copyPointer(m.msg.ViaBot)
@@ -307,6 +308,7 @@ type MessageView struct {
 	Location              *botapi.Location                `json:"location,omitempty"`
 	Venue                 *botapi.Venue                   `json:"venue,omitempty"`
 	Contact               *botapi.Contact                 `json:"contact,omitempty"`
+	Dice                  *botapi.Dice                    `json:"dice,omitempty"`
 	WebAppData            *botapi.WebAppData              `json:"web_app_data,omitempty"`
 	Invoice               *botapi.Invoice                 `json:"invoice,omitempty"`
 	SuccessfulPayment     *botapi.SuccessfulPayment       `json:"successful_payment,omitempty"`
@@ -418,6 +420,7 @@ func (c *chatState) view(now time.Time) ChatView {
 		mv.ForumTopicCreated = wire.ForumTopicCreated
 		mv.Widget = wire.Widget
 		mv.Location, mv.Contact, mv.Venue, mv.WebAppData, mv.MediaGroupID, mv.ForwardOrigin = wire.Location, wire.Contact, wire.Venue, wire.WebAppData, wire.MediaGroupID, wire.ForwardOrigin
+		mv.Dice = wire.Dice
 		mv.NewChatTitle = wire.NewChatTitle
 		mv.HasProtectedContent = wire.HasProtectedContent
 		mv.MessageThreadID, mv.IsTopicMessage = wire.MessageThreadID, wire.IsTopicMessage
@@ -553,6 +556,8 @@ func (v ChatView) Text() string {
 			sb.WriteString("[location " + formatCoordinate(m.Location.Latitude) + ", " + formatCoordinate(m.Location.Longitude) + "]")
 		case m.Contact != nil:
 			sb.WriteString("[contact " + m.Contact.FirstName + "] " + m.Contact.PhoneNumber)
+		case m.Dice != nil:
+			sb.WriteString("[dice " + m.Dice.Emoji + " " + itoa(m.Dice.Value) + "]")
 		case m.WebAppData != nil:
 			sb.WriteString("[web_app_data " + m.WebAppData.ButtonText + "] " + m.WebAppData.Data)
 		case m.PinnedMessageID != 0:

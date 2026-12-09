@@ -22,7 +22,7 @@ A body that is not valid JSON is answered `400` with `invalid JSON body: <decode
 
 | Method and path | What it does |
 |-----------------|--------------|
-| `POST /sim/message` | The person sends a text message. |
+| `POST /sim/message` | The person sends a text message, a sticker or a dice throw. |
 | `POST /sim/message/edit` | Edit an existing incoming message and inject `edited_message`. |
 | `POST /sim/reaction` | Inject a `message_reaction` update. |
 | `POST /sim/media` | The person sends a file, photo, video or audio message. |
@@ -67,7 +67,7 @@ The person types a message. It is stored in the chat and becomes the next `messa
 
 | Field | Type | Default | Meaning |
 |-------|------|---------|---------|
-| `text` | string | required | The text. A missing or blank text is refused with `400 text is empty`. |
+| `text` | string | required | The text. A missing or blank text is refused with `400 text is empty`, unless the message carries a `sticker` or a `dice`. |
 | `user_id` | integer | `4242` | The person's user id. |
 | `username` | string | `alice` for user 4242, else none | The person's username. |
 | `first_name` | string | the username with its first letter in upper case, else `Alice` | The person's first name. |
@@ -81,13 +81,14 @@ The person types a message. It is stored in the chat and becomes the next `messa
 | `forward_origin` | MessageOrigin | none | A forwarded user, hidden user, chat, or channel origin. |
 | `entities` | MessageEntity[] | none | Arbitrary incoming entities such as `url`, `text_link`, `mention`, and `custom_emoji`; generated command/mention entities are appended. |
 | `sticker` | Sticker | none | Sends a minimal incoming sticker message; `text` may then be empty. |
+| `dice` | Dice | none | A throw of an animated emoji, `{"emoji": "🎲", "value": 4}`, with no `text`; see [Dice](#dice). |
 | `message_thread_id`, `is_topic_message` | integer, boolean | none, `false` | Marks a message as belonging to a forum topic. |
 
 A text that starts with a command, such as `/start` or `/help@tgfake_bot`, carries a `bot_command` entity at offset 0, which is what makes it a command for every Bot API library.
 
 In a configured group, a sender whose member status is `left` or `kicked`, or a restricted member without `can_send_messages`, is refused with HTTP 403 and a simulation `error`. An expired temporary restriction is cleared before this check.
 
-The answer is the id of the update and the id of the message in its chat:
+The answer is the id of the update and the id of the message in its chat, and for a throw the `dice` the bot receives:
 
 ```bash
 curl -s -X POST $O/sim/message -d '{"text": "hello"}'
@@ -108,9 +109,41 @@ curl -s "$O/sim/chat/-100000004242?format=text"
 [1] alice: @tgfake_bot what time is it?
 ```
 
+### Dice
+
+A `dice` makes the message a throw of an animated emoji, delivered the way Telegram delivers one: `message.dice` with the `emoji` and the `value` it landed on, and no `text`. These are the emoji Telegram throws and the values each can land on:
+
+| `emoji` | What it is | `value` |
+|---------|------------|---------|
+| `🎲` | a die | 1 to 6 |
+| `🎯` | darts | 1 to 6 |
+| `🎳` | bowling | 1 to 6 |
+| `🏀` | a basketball shot | 1 to 5 |
+| `⚽` | a football shot | 1 to 5 |
+| `🎰` | a slot machine | 1 to 64 |
+
+- `value` is optional: when it is missing, the stand draws one from the emoji's range, and the answer names it. An explicit `0` is not a missing value and is outside every range; an explicit `null` is not an integer and is refused with `400 dice value must be an integer`.
+- `emoji` is optional too and defaults to the die, as Telegram's `sendDice` does. One trailing variation selector is dropped, as Telegram drops it: `⚽️` (U+26BD U+FE0F) arrives as `⚽`. Any other spelling is outside the table.
+- An emoji outside the table is refused with `400 dice emoji must be one of 🎲 🎯 🎳 🏀 ⚽ 🎰`, and a value outside the emoji's range with `400 dice value of <emoji> must be from 1 to <highest value>`.
+- A dice message has no text: a `text`, `mention`, `entities` or `sticker` next to `dice` is refused with `400 a dice message has no text, mention, entities or sticker`.
+- With `forward_origin` the throw is a forward. Telegram keeps the value of the original throw on a forward, so the update carries the `dice` as given next to its `forward_origin`. A bot's copy of a throw is a new throw instead. `reply_to_message_id`, `sender_chat` and the forum-topic fields combine with a throw as they do with a text.
+- A throw cannot be edited: `POST /sim/message/edit` answers `400 Bad Request: message can't be edited`.
+
+A throw of the slot machine in a group, its value drawn by the stand:
+
+```bash
+curl -s -X POST $O/sim/message -d '{"chat_type": "group", "dice": {"emoji": "🎰"}}'
+```
+
+```json
+{"dice":{"emoji":"🎰","value":35},"message_id":1,"update_id":1}
+```
+
+The bot's `getUpdates` carries `"dice":{"emoji":"🎰","value":35}` on the message, and the text transcript shows it as `[1] alice: [dice 🎰 35]`.
+
 ## POST /sim/media
 
-Stores incoming bytes and queues a `message` update carrying a file id. The usual user/chat identity fields of `/sim/message` apply, `reply_to_message_id` included; `mention` puts the bot's `@username` in front of the caption. `type` is one of `photo`, `document`, `video`, `audio`, `voice`, `animation`, `video_note`; `data` is base64 and `file_name` defaults to the type. Optional fields are `caption`, `mime_type` (the type the person's client names; detected from the bytes when absent), `media_group_id`, `width`, `height`, `duration` and video-note `length`. A `text` is refused: a media message has a caption instead. A caption that starts with a command carries a `bot_command` entity in `caption_entities`, and the mention a `mention` entity. A photo must decode as PNG, JPEG or GIF, its width and height adding up to at most 10000 pixels as on Telegram (checked on the header, before the picture is decoded); its dimensions come from the bytes, and a photo larger than 90 pixels on its long side arrives in two sizes, a 90-pixel JPEG thumbnail first and the photo as sent last, as Telegram lists sizes from the smallest up. Other media keeps the supplied metadata. Limits are 10 MiB for photos, 50 MiB for other files and 1024 characters for a caption, the mention counted. The answer contains `message_id` and `update_id`.
+Stores incoming bytes and queues a `message` update carrying a file id. The usual user/chat identity fields of `/sim/message` apply, `reply_to_message_id` included; `mention` puts the bot's `@username` in front of the caption. `type` is one of `photo`, `document`, `video`, `audio`, `voice`, `animation`, `video_note`; `data` is base64 and `file_name` defaults to the type. Optional fields are `caption`, `mime_type` (the type the person's client names; detected from the bytes when absent), `media_group_id`, `width`, `height`, `duration` and video-note `length`. A `text` is refused: a media message has a caption instead. A `dice` is refused with `a media message carries no dice`. A caption that starts with a command carries a `bot_command` entity in `caption_entities`, and the mention a `mention` entity. A photo must decode as PNG, JPEG or GIF, its width and height adding up to at most 10000 pixels as on Telegram (checked on the header, before the picture is decoded); its dimensions come from the bytes, and a photo larger than 90 pixels on its long side arrives in two sizes, a 90-pixel JPEG thumbnail first and the photo as sent last, as Telegram lists sizes from the smallest up. Other media keeps the supplied metadata. Limits are 10 MiB for photos, 50 MiB for other files and 1024 characters for a caption, the mention counted. The answer contains `message_id` and `update_id`.
 
 An album is several `/sim/media` calls with the same `media_group_id`, the caption on one of them: Telegram delivers an album as one message per item sharing that id.
 
@@ -163,7 +196,7 @@ active `allowed_updates` subscription includes it.
 `Bad Request: HIDE_REQUESTER_MISSING`.
 
 `POST /sim/message/edit` accepts `chat_id`, `message_id`, replacement `text`
-and optional `entities`, updates the transcript and queues `edited_message`. Editing a pin service message or a forum topic opener returns 400 with `Bad Request: message can't be edited` and queues no update.
+and optional `entities`, updates the transcript and queues `edited_message`. Editing a pin service message, a forum topic opener or a dice throw returns 400 with `Bad Request: message can't be edited` and queues no update.
 `POST /sim/reaction` accepts `chat_id`, `message_id`, `user` or `actor_chat`,
 and `old_reaction`/`new_reaction` arrays, then queues `message_reaction`.
 
@@ -377,7 +410,7 @@ curl -s $O/sim/chat/4242
 | `callbacks` | Every `answerCallbackQuery` for a tap in this chat: `id`, `text`, `show_alert`. |
 | `menu_button` | The menu button the chat shows: its own, else the bot's ([mini-apps.md](mini-apps.md#the-menu-button)). |
 
-A message has `message_id`; `from`, which is `bot` or `user`; `username` for the person's messages; `text`; `caption`; `photo` or `document` with `file_id`, `name`, `mime_type`, `size` and, for a photo, `width` and `height`; `parse_mode` as the bot sent it; `reply_to_message_id`; `pinned_message_id` for the service message a pin posts; `message_thread_id` and `is_topic_message` for a message in a forum topic; `forum_topic_created` with `name`, `icon_color` and optional `icon_custom_emoji_id` on a topic creation message; the flags `edited`, `deleted` and `rich`; and `keyboard`, the rows of inline buttons. To find posts in a topic, match their `message_thread_id` to the creation message's `message_id`. A message of the payment flow carries `invoice`, `successful_payment` or `refunded_payment`. A widget message carries `widget` with its HTML, optional shared `id`, size anchors and current `public_data`/`chat_data`; `widget_allow_queries` and `widget_forward` tell the chat page whether and how it may request, and `show_caption_above_media` places its caption. These are the shapes of [`pkg/botapi`](../pkg/botapi/types.go).
+A message has `message_id`; `from`, which is `bot` or `user`; `username` for the person's messages; `text`; `caption`; `photo` or `document` with `file_id`, `name`, `mime_type`, `size` and, for a photo, `width` and `height`; `parse_mode` as the bot sent it; `reply_to_message_id`; `pinned_message_id` for the service message a pin posts; `dice` with `emoji` and `value` for a throw; `message_thread_id` and `is_topic_message` for a message in a forum topic; `forum_topic_created` with `name`, `icon_color` and optional `icon_custom_emoji_id` on a topic creation message; the flags `edited`, `deleted` and `rich`; and `keyboard`, the rows of inline buttons. To find posts in a topic, match their `message_thread_id` to the creation message's `message_id`. A message of the payment flow carries `invoice`, `successful_payment` or `refunded_payment`. A widget message carries `widget` with its HTML, optional shared `id`, size anchors and current `public_data`/`chat_data`; `widget_allow_queries` and `widget_forward` tell the chat page whether and how it may request, and `show_caption_above_media` places its caption. These are the shapes of [`pkg/botapi`](../pkg/botapi/types.go).
 
 ### The text format
 
@@ -406,6 +439,7 @@ typing…
 - A widget is `[widget] <caption>`, or `[widget shared <widget_id>] <caption>` for a shared widget; the caption is omitted when there is none.
 - An invoice is shown as `[invoice <title> <total> <currency>] <description>`, a payment as `[payment <total> <currency>] <payload>` and a refund as `[refund <total> <currency>] <payload>`, the total in the smallest units of the currency.
 - The service message a pin posts is shown as `[pinned #<message_id>]`, the id of the message it quotes.
+- A dice throw is shown as `[dice <emoji> <value>]`.
 - The lines after the first of a multi-line text or caption are indented by four spaces.
 - Each row of a message's inline keyboard follows it on a line of its own: four spaces, then `[<button text>]` for each button, separated by spaces.
 - After the messages comes one line per live draft, `draft <draft_id> (rev <revisions>): <markdown>`, followed by a line `    [Stop]` when the draft shows a Stop button.

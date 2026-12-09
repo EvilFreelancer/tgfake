@@ -43,7 +43,7 @@ t.Cleanup(func() {
 
 | Method | What it does |
 |--------|--------------|
-| `InjectMessage(in IncomingMessage) (updateID, messageID int)` | The person sends a message; it is stored in the chat and queued as the next update. |
+| `InjectMessage(in IncomingMessage) (updateID, messageID int)` | The person sends a message; it is stored in the chat and queued as the next update. A `Dice` with a zero `Value` lands on one drawn from its emoji's range, read back from the update or `Chat`. The refusals of `POST /sim/message` are not applied. |
 | `InjectCallback(in IncomingCallback) (updateID int, callbackID string, err error)` | The person taps a button, by `Label` or by `Data`; an error says why nothing could be tapped. |
 | `InjectWidgetQuery(in IncomingWidgetQuery) (updateID int, queryID string, err error)` | A visible widget calls `TelegramWidget.request`; queues `widget_query`, or `shared_widget_query` for a forward of a shared widget. |
 | `WidgetAnswer(queryID string) (data string, answered, ok bool)` | Read a bot's `answerWidgetQuery` result; `ok` distinguishes an unknown query, and `answered` an unanswered one. |

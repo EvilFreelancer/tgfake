@@ -149,6 +149,13 @@ type Sticker struct {
 	Emoji        string `json:"emoji,omitempty"`
 }
 
+// Dice is an animated emoji that lands on a random value: a die, darts, a
+// bowling ball, a basketball or football shot, or a slot machine.
+type Dice struct {
+	Emoji string `json:"emoji"`
+	Value int    `json:"value"`
+}
+
 // Location is a point on the map.
 type Location struct {
 	Latitude  float64 `json:"latitude"`
@@ -366,6 +373,7 @@ type Message struct {
 	VideoNote             *VideoNote            `json:"video_note,omitempty"`
 	Widget                *Widget               `json:"widget,omitempty"`
 	Sticker               *Sticker              `json:"sticker,omitempty"`
+	Dice                  *Dice                 `json:"dice,omitempty"`
 	Location              *Location             `json:"location,omitempty"`
 	Contact               *Contact              `json:"contact,omitempty"`
 	Venue                 *Venue                `json:"venue,omitempty"`

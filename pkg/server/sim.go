@@ -112,11 +112,16 @@ func writeClock(w http.ResponseWriter, now time.Time) {
 }
 
 func (s *Server) simMessage(w http.ResponseWriter, r *http.Request) {
-	var in IncomingMessage
-	if !readJSON(w, r, &in) {
+	var raw incomingMessageJSON
+	if !readJSON(w, r, &raw) {
 		return
 	}
-	if strings.TrimSpace(in.Text) == "" && in.Sticker == nil {
+	in, valueSupplied, valueNull := raw.message()
+	if problem := diceProblem(in, valueSupplied, valueNull); problem != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": problem})
+		return
+	}
+	if strings.TrimSpace(in.Text) == "" && in.Sticker == nil && in.Dice == nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "text is empty"})
 		return
 	}
@@ -124,8 +129,14 @@ func (s *Server) simMessage(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": problem})
 		return
 	}
+	// The value is drawn here, so the answer can name the one the bot reads.
+	in.Dice = thrownDice(in.Dice)
 	upd, msgID := s.InjectMessage(in)
-	writeJSON(w, http.StatusOK, map[string]any{"update_id": upd, "message_id": msgID})
+	answer := map[string]any{"update_id": upd, "message_id": msgID}
+	if in.Dice != nil {
+		answer["dice"] = in.Dice
+	}
+	writeJSON(w, http.StatusOK, answer)
 }
 
 func (s *Server) simCallback(w http.ResponseWriter, r *http.Request) {
