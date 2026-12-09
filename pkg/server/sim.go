@@ -70,6 +70,7 @@ func (s *Server) registerSim(mux *http.ServeMux) {
 	mux.HandleFunc("POST /sim/join-request", s.simJoinRequest)
 	mux.HandleFunc("POST /sim/message/edit", s.simEditIncomingMessage)
 	mux.HandleFunc("POST /sim/reaction", s.simMessageReaction)
+	mux.HandleFunc("POST /sim/poll/vote", s.simPollVote)
 	mux.HandleFunc("POST /sim/chat/migrate", s.simMigrateChat)
 }
 
@@ -89,6 +90,7 @@ func (s *Server) simClockAdvance(w http.ResponseWriter, r *http.Request) {
 	base := s.clockBase()
 	now := base.Add(s.clockOffset)
 	s.clockMu.Unlock()
+	s.refreshPollTimers()
 	writeClock(w, now)
 }
 
@@ -104,6 +106,7 @@ func (s *Server) simClockSet(w http.ResponseWriter, r *http.Request) {
 	s.clockOffset = time.Unix(in.Unix, 0).Sub(base)
 	now := base.Add(s.clockOffset)
 	s.clockMu.Unlock()
+	s.refreshPollTimers()
 	writeClock(w, now)
 }
 

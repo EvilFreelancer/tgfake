@@ -118,6 +118,9 @@ type Server struct {
 	calls        []Call
 	faults       map[string]*Fault
 	commandLists map[commandKey][]botapi.BotCommand
+	polls        map[string]*pollState
+	nextPoll     int
+	pollTimer    *time.Timer
 	nextCbq      int
 	cbqChat      map[string]int64 // callback query id → chat the tap came from
 	// preCheckouts holds the pre_checkout_query calls issued and not yet
@@ -185,6 +188,7 @@ func New(opts Options) *Server {
 		wake:           make(chan struct{}),
 		closing:        make(chan struct{}),
 		chats:          map[int64]*chatState{},
+		polls:          map[string]*pollState{},
 		faults:         map[string]*Fault{},
 		cbqChat:        map[string]int64{},
 		preCheckouts:   map[string]*preCheckout{},
@@ -231,6 +235,7 @@ func (s *Server) Close() {
 		close(s.closing)
 		s.stopNetwork()
 		s.mu.Lock()
+		s.cancelPollTimerLocked()
 		if s.webhook.cancel != nil {
 			s.webhook.cancel()
 		}
@@ -251,6 +256,8 @@ func (s *Server) Reset() {
 	defer s.mu.Unlock()
 	s.pending = nil
 	s.chats = map[int64]*chatState{}
+	s.polls = map[string]*pollState{}
+	s.cancelPollTimerLocked()
 	s.calls = nil
 	s.faults = map[string]*Fault{}
 	s.commandLists = map[commandKey][]botapi.BotCommand{}

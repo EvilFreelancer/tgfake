@@ -374,6 +374,7 @@ type Message struct {
 	Widget                *Widget               `json:"widget,omitempty"`
 	Sticker               *Sticker              `json:"sticker,omitempty"`
 	Dice                  *Dice                 `json:"dice,omitempty"`
+	Poll                  *Poll                 `json:"poll,omitempty"`
 	Location              *Location             `json:"location,omitempty"`
 	Contact               *Contact              `json:"contact,omitempty"`
 	Venue                 *Venue                `json:"venue,omitempty"`
@@ -457,6 +458,8 @@ type Update struct {
 	WidgetQuery              *WidgetQuery              `json:"widget_query,omitempty"`
 	SharedWidgetQuery        *SharedWidgetQuery        `json:"shared_widget_query,omitempty"`
 	PreCheckoutQuery         *PreCheckoutQuery         `json:"pre_checkout_query,omitempty"`
+	Poll                     *Poll                     `json:"poll,omitempty"`
+	PollAnswer               *PollAnswer               `json:"poll_answer,omitempty"`
 	StoppedMessageGeneration *MessageGenerationStopped `json:"stopped_message_generation,omitempty"`
 	InlineQuery              *InlineQuery              `json:"inline_query,omitempty"`
 	ChosenInlineResult       *ChosenInlineResult       `json:"chosen_inline_result,omitempty"`

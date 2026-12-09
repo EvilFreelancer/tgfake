@@ -85,6 +85,8 @@ A call is checked in this order: the token (401), query and body parsing, chat m
 | `deleteMessages` | `chat_id`, `message_ids` array | `true`; missing messages in a known chat are skipped, while one naming a forum topic's creation message refuses the whole call. |
 | `sendChatAction` | `chat_id` (`action` is recorded, not read) | `true`. The chat shows "typing…" for 5 seconds. |
 | `answerCallbackQuery` | `callback_query_id`, `text`, `show_alert` | `true`. The answer is kept in the chat's `callbacks`. |
+| `sendPoll` | `chat_id`, `question`, `options`, poll type, anonymity, voting and timing options, reply and protection parameters | A message carrying a text poll. |
+| `stopPoll` | `chat_id`, `message_id`, optional `reply_markup` | The final `Poll` for a poll sent by the bot. |
 | `sendInvoice` | `chat_id`, `title`, `description`, `payload`, `provider_token`, `currency`, `prices`, `start_parameter`, `reply_markup`, the reply and protection parameters | The sent `Message` with an `Invoice`; its `total_amount` is the sum of the prices. |
 | `answerPreCheckoutQuery` | `pre_checkout_query_id`, `ok`, `error_message` | `true`. Confirming one delivers the `successful_payment` service message. |
 | `sendRichMessage` | `chat_id`, `rich_message` (`{"markdown": ...}` or `{"html": ...}`), `reply_markup`, the reply parameters | The sent `Message`; its `text` is the markdown, else the HTML. |
@@ -199,6 +201,12 @@ This is a browser JavaScript approximation for debugging, not Telegram's QuickJS
 What a user sees in the menu is another list: the one the chain the Bot API documents under "Determining list of commands" reaches first, walked from the user's scope downwards. The stand resolves it in [`Server.CommandsFor`](go.md#reading-what-the-bot-did). From `chat` in a private chat the chain is `chat` with the language, `chat`, `all_private_chats` with the language, `all_private_chats`, `default` with the language, `default`. From `chat_member` in a group it is `chat_member`, `chat_administrators` (administrators only), `chat`, `all_chat_administrators` (administrators only), `all_group_chats`, `default`, each tried with the language before without one. A list registered for another language answers nothing and leaves the next step of the chain to answer.
 
 A scope names its chat by integer id, given as a number or a string of digits, or by the `@username` of a configured group or channel, the way the chat information methods resolve one; a username the stand cannot resolve is answered the way Telegram answers it, `Bad Request: chat not found`. A chat with a positive id the stand has not seen is a private chat, a negative one a group, so the administrator and member scopes are refused for the first. `is_ephemeral` of a command is kept and answered back, but a message is never ephemeral.
+
+## Polls
+
+`sendPoll` creates a text poll or a quiz. Each choice may be an `InputPollOption` object with `text` or a plain string. Polls can allow multiple answers and revoting. Anonymous polls keep voter identifiers out of updates. Quizzes accept `correct_option_ids` and the legacy `correct_option_id` for one correct answer. Use `open_period` or `close_date` for timed polls.
+
+[A simulated vote](sim-api.md#post-simpollvote) changes the counts and queues a `poll` update, with a `poll_answer` update for a non-anonymous poll. Closing through `stopPoll` or the clock also queues a final `poll` update. The `allowed_updates` subscription filters both kinds. Forwarding keeps the same poll. Copying creates a poll with its own ID and counts. Media, formatted text, option additions and membership or country restrictions are outside this model.
 
 ## Payments
 
