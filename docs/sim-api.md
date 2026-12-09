@@ -195,6 +195,14 @@ active `allowed_updates` subscription includes it.
 `chat_member`; decline only consumes it. A missing request is refused with
 `Bad Request: HIDE_REQUESTER_MISSING`.
 
+To use a link created by `createChatInviteLink`, pass its URL as
+`invite_link_url` instead of the fixture object `invite_link`. Use
+`/sim/member` with action `join` for a direct link and
+`/sim/join-request` for a link that requires approval. The stand checks
+that the link belongs to the chat, is active and has a remaining slot.
+It includes the resolved link in the update, including its name at the
+time of the join or request. Subsequent edits leave that snapshot intact.
+
 `POST /sim/message/edit` accepts `chat_id`, `message_id`, replacement `text`
 and optional `entities`, updates the transcript and queues `edited_message`. Editing a pin service message, a forum topic opener or a dice throw returns 400 with `Bad Request: message can't be edited` and queues no update.
 `POST /sim/reaction` accepts `chat_id`, `message_id`, `user` or `actor_chat`,

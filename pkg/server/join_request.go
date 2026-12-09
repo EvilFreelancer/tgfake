@@ -9,10 +9,11 @@ import (
 )
 
 type IncomingJoinRequest struct {
-	ChatID     int64          `json:"chat_id"`
-	User       botapi.User    `json:"user"`
-	Bio        string         `json:"bio,omitempty"`
-	InviteLink map[string]any `json:"invite_link,omitempty"`
+	ChatID        int64          `json:"chat_id"`
+	User          botapi.User    `json:"user"`
+	Bio           string         `json:"bio,omitempty"`
+	InviteLink    map[string]any `json:"invite_link,omitempty"`
+	InviteLinkURL string         `json:"invite_link_url,omitempty"`
 }
 
 func (s *Server) InjectJoinRequest(in IncomingJoinRequest) (int, error) {
@@ -24,6 +25,16 @@ func (s *Server) InjectJoinRequest(in IncomingJoinRequest) (int, error) {
 	}
 	if in.User.ID <= 0 {
 		return 0, &simError{"user requires a positive id"}
+	}
+	if in.InviteLinkURL != "" {
+		if in.InviteLink != nil {
+			return 0, &simError{"invite_link_url replaces invite_link"}
+		}
+		invite, err := s.inviteForJoinLocked(chat, in.User.ID, in.InviteLinkURL, true)
+		if err != nil {
+			return 0, err
+		}
+		in.InviteLink = invite
 	}
 	request := &botapi.ChatJoinRequest{Chat: chat.wire(), From: in.User, UserChatID: in.User.ID, Date: s.now().Unix(), Bio: in.Bio, InviteLink: cloneMap(in.InviteLink)}
 	if s.joinRequests[in.ChatID] == nil {

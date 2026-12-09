@@ -156,7 +156,7 @@ library and its tests; [docs/go.md](docs/go.md) covers the whole Go API.
 `restrictChatMember`, `banChatMember`, `unbanChatMember`,
 `promoteChatMember`, `setChatPermissions`,
 `setChatAdministratorCustomTitle`, `setChatTitle`, `setChatDescription`,
-`approveChatJoinRequest`, `declineChatJoinRequest`, `pinChatMessage`,
+`approveChatJoinRequest`, `declineChatJoinRequest`, bot-created invite links, `pinChatMessage`,
 `unpinChatMessage` and `unpinAllChatMessages`. The simulation side adds
 `POST /sim/member`,
 `/sim/join-request`, `/sim/message/edit`, `/sim/reaction` and

@@ -8,11 +8,12 @@ import (
 )
 
 type MemberLifecycle struct {
-	ChatID     int64           `json:"chat_id"`
-	Action     string          `json:"action"`
-	User       botapi.User     `json:"user"`
-	InviteLink map[string]any  `json:"invite_link,omitempty"`
-	Rights     map[string]bool `json:"rights,omitempty"`
+	ChatID        int64           `json:"chat_id"`
+	Action        string          `json:"action"`
+	User          botapi.User     `json:"user"`
+	InviteLink    map[string]any  `json:"invite_link,omitempty"`
+	InviteLinkURL string          `json:"invite_link_url,omitempty"`
+	Rights        map[string]bool `json:"rights,omitempty"`
 }
 
 func (s *Server) InjectMemberLifecycle(in MemberLifecycle) (int, int, error) {
@@ -24,6 +25,16 @@ func (s *Server) InjectMemberLifecycle(in MemberLifecycle) (int, int, error) {
 	}
 	if in.User.ID <= 0 {
 		return 0, 0, fmt.Errorf("user requires a positive id")
+	}
+	if in.InviteLinkURL != "" {
+		if in.Action != "join" || in.InviteLink != nil {
+			return 0, 0, fmt.Errorf("invite_link_url is for joining and replaces invite_link")
+		}
+		invite, err := s.inviteForJoinLocked(chat, in.User.ID, in.InviteLinkURL, false)
+		if err != nil {
+			return 0, 0, err
+		}
+		in.InviteLink = invite
 	}
 	if in.User.FirstName == "" {
 		in.User.FirstName = defaultFirstName
@@ -47,6 +58,15 @@ func (s *Server) InjectMemberLifecycle(in MemberLifecycle) (int, int, error) {
 		return 0, 0, fmt.Errorf("action is join, leave, or promote")
 	}
 	chat.members[in.User.ID] = next
+	if in.Action == "join" || in.Action == "leave" {
+		delete(chat.invitedBy, in.User.ID)
+	}
+	if in.InviteLinkURL != "" {
+		if chat.invitedBy == nil {
+			chat.invitedBy = map[int64]string{}
+		}
+		chat.invitedBy[in.User.ID] = in.InviteLinkURL
+	}
 	messageID := 0
 	if in.Action == "join" || in.Action == "leave" {
 		msg := &botapi.Message{From: &in.User, Chat: chat.wire(), Date: s.now().Unix()}

@@ -52,6 +52,36 @@ func TestModerationFeature(t *testing.T) {
 			sc.Given(`^a supergroup the bot administers with the right to pin$`, func() {
 				configure(map[string]any{"can_pin_messages": true})
 			})
+			sc.Given(`^a supergroup the bot administers with the right to invite$`, func() {
+				configure(map[string]any{"can_invite_users": true})
+				s.fake.SetAllowedUpdates([]string{"chat_member"})
+			})
+			var inviteLink string
+			sc.When(`^the bot creates a link named "([^"]+)" and user (\d+) joins with it$`, func(name string, userID int64) error {
+				code, body := s.call("createChatInviteLink", url.Values{"chat_id": {"-100"}, "name": {name}})
+				if code != http.StatusOK {
+					return fmt.Errorf("createChatInviteLink: %d %v", code, body)
+				}
+				inviteLink, _ = result(t, body)["invite_link"].(string)
+				code, body = s.sim("POST", "/sim/member", map[string]any{
+					"chat_id": -100, "action": "join", "user": botapi.User{ID: userID}, "invite_link_url": inviteLink,
+				})
+				if code != http.StatusOK {
+					return fmt.Errorf("join using link: %d %v", code, body)
+				}
+				return nil
+			})
+			sc.Then(`^the member update names the invite link "([^"]+)"$`, func(name string) error {
+				_, body := s.call("getUpdates", nil)
+				for _, update := range updates(t, body) {
+					member, _ := update["chat_member"].(map[string]any)
+					invite, _ := member["invite_link"].(map[string]any)
+					if invite["invite_link"] == inviteLink && invite["name"] == name {
+						return nil
+					}
+				}
+				return fmt.Errorf("no member update attributed to %s: %v", name, body)
+			})
 			sc.When(`^member (\d+) sends the message "([^"]+)"$`, func(userID int64, text string) {
 				code, body := s.sim("POST", "/sim/message", map[string]any{
 					"chat_id": -100, "chat_type": "supergroup", "user_id": userID, "text": text,
