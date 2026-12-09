@@ -144,6 +144,8 @@ type Server struct {
 	prepared        map[string]preparedMessage
 	profiles        map[int64]botapi.UserProfilePhotos
 	joinRequests    map[int64]map[int64]*botapi.ChatJoinRequest
+	inviteLinks     map[string]chatInviteLink
+	nextInviteLink  int
 	migrations      map[int64]int64
 	nextInline      int
 	nextAlbum       int
@@ -200,6 +202,7 @@ func New(opts Options) *Server {
 		sharedWidgets:  map[string]*sharedWidget{},
 		widgetQueries:  map[string]*widgetAnswer{},
 		joinRequests:   map[int64]map[int64]*botapi.ChatJoinRequest{},
+		inviteLinks:    map[string]chatInviteLink{},
 		migrations:     map[int64]int64{},
 	}
 	s.now = func() time.Time {
@@ -272,6 +275,7 @@ func (s *Server) Reset() {
 	s.sharedWidgets = map[string]*sharedWidget{}
 	s.widgetQueries = map[string]*widgetAnswer{}
 	s.joinRequests = map[int64]map[int64]*botapi.ChatJoinRequest{}
+	s.inviteLinks = map[string]chatInviteLink{}
 	s.migrations = map[int64]int64{}
 	s.wakeLocked()
 }

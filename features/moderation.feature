@@ -47,6 +47,12 @@ Feature: The stand moderates chat members the way Telegram does
     Then the bot's next poll carries the service message and the member update
     And member 9 has the status "member"
 
+  Scenario: A bot can attribute a join to its invite link
+    Given a supergroup the bot administers with the right to invite
+    When the bot creates a link named "campaign" and user 9 joins with it
+    Then the member update names the invite link "campaign"
+    And member 9 has the status "member"
+
   Scenario: Renaming a chat and setting its description
     Given a supergroup the bot administers
     When the bot renames the chat to "new mods"

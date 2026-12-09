@@ -29,6 +29,7 @@ type chatState struct {
 	callbacks      []CallbackAnswer
 	info           map[string]any
 	members        map[int64]map[string]any
+	invitedBy      map[int64]string
 	// pinned lists pinned message ids; selection uses message sending order.
 	// pinsTouched marks that live pin state exists, so getChat stops
 	// showing a configured pinned_message the bot never pinned.

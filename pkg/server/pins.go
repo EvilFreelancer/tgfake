@@ -33,8 +33,8 @@ func (s *Server) pinRightsProblemLocked(chat *chatState) string {
 	return ""
 }
 
-// Write access is checked before looking up a message or testing pin rights.
-func (s *Server) pinAccessProblemLocked(chat *chatState) (int, string) {
+// chatWriteAccessProblemLocked checks whether the bot is still in the chat.
+func (s *Server) chatWriteAccessProblemLocked(chat *chatState) (int, string) {
 	if chat == nil {
 		return 400, "Bad Request: chat not found"
 	}
@@ -62,7 +62,7 @@ func (s *Server) moderatePins(w http.ResponseWriter, method string, params url.V
 		chatID, _ = s.chatByUsernameLocked(ref)
 	}
 	chat := s.chats[chatID]
-	status, problem := s.pinAccessProblemLocked(chat)
+	status, problem := s.chatWriteAccessProblemLocked(chat)
 	if problem == "" {
 		problem = s.applyPinLocked(chat, strings.ToLower(method), pinMessageID(params.Get("message_id")))
 		status = 400

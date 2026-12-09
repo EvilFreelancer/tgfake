@@ -130,6 +130,8 @@ func (s *Server) serveBotAPI(w http.ResponseWriter, r *http.Request) {
 		s.setChatInfo(w, method, params)
 	case "approvechatjoinrequest", "declinechatjoinrequest":
 		s.answerChatJoinRequest(w, method, params)
+	case "createchatinvitelink", "editchatinvitelink", "revokechatinvitelink":
+		s.manageInviteLinks(w, method, params)
 	case "editmessagetext", "editmessagereplymarkup":
 		s.editMessage(w, method, params)
 	case "deletemessage":
