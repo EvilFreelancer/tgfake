@@ -223,6 +223,9 @@ func (s *Server) relayMessages(w http.ResponseWriter, method string, params url.
 			}
 		}
 		stored := chat.appendLocked(copy, true, original.parseMode, original.rich)
+		if copy.Poll != nil {
+			s.relayPollLocked(original, stored, forward)
+		}
 		if !bulk && !forward {
 			chat.applyReplyMarkupLocked(params.Get("reply_markup"), stored)
 		}

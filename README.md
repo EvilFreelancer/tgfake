@@ -17,6 +17,8 @@ purpose. No token, no phone, no network.
   per-chat state and widget queries, and the Bot API 10.1 rich messages and
   drafts with the 10.3 Stop button. Forms, JSON and multipart
   are all accepted, so any Bot API library works unchanged.
+- **Polls.** Send a text poll or quiz, cast votes, and close a poll manually or
+  with the simulation clock. See [poll votes](docs/sim-api.md#post-simpollvote).
 - **Strict where Telegram is strict.** An edit that changes nothing, a reply
   to a message that is not there, an answer to an unknown callback query, a
   second answer to the same one, `callback_data` over 64 bytes, a `null`

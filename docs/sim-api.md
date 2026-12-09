@@ -40,6 +40,7 @@ A body that is not valid JSON is answered `400` with `invalid JSON body: <decode
 | `POST /sim/draft/stop` | The person presses Stop under a streamed draft. |
 | `POST /sim/invoice/pay` | The person starts paying an invoice. |
 | `POST /sim/payment` | A payment service message arrives. |
+| `POST /sim/poll/vote` | The person votes in a poll, changes choices, or retracts a vote. |
 | `GET /sim/outbox` | Every Bot API call the stand answered, oldest first. |
 | `GET /sim/outbox/count` | How many Bot API calls the stand answered. |
 | `GET /sim/chat/{id}` | The transcript of a chat, as JSON or as text. |
@@ -297,6 +298,16 @@ curl -s -X POST $O/sim/draft/stop -d '{"draft_id": -1}'
 ```json
 {"update_id":3}
 ```
+
+## POST /sim/poll/vote
+
+Pass `poll_id` from the message's `poll.id` and `option_ids`, an array
+of zero-based option indexes. An empty array retracts a vote. The optional
+`user_id`, `username` and `first_name` identify the voter, defaulting to
+the stand's person. Returns the current `poll` and the new `update_id` if
+the vote changed. A repeated choice is a no-op. Unknown polls return `404`;
+closed polls and attempts to change a vote when revoting is disabled return
+`409`. Use `POST /sim/clock/advance` to close a timed poll in a test.
 
 ## POST /sim/invoice/pay
 

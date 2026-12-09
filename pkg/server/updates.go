@@ -349,6 +349,10 @@ func updateKind(u botapi.Update) string {
 		return "shared_widget_query"
 	case u.PreCheckoutQuery != nil:
 		return "pre_checkout_query"
+	case u.Poll != nil:
+		return "poll"
+	case u.PollAnswer != nil:
+		return "poll_answer"
 	case u.StoppedMessageGeneration != nil:
 		return "stopped_message_generation"
 	case u.MyChatMember != nil:

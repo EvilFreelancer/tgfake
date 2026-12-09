@@ -136,6 +136,10 @@ func (s *Server) serveBotAPI(w http.ResponseWriter, r *http.Request) {
 		s.deleteMessage(w, method, params)
 	case "sendchataction":
 		s.sendChatAction(w, method, params)
+	case "sendpoll":
+		s.sendPoll(w, method, params)
+	case "stoppoll":
+		s.stopPoll(w, method, params)
 	case "answercallbackquery":
 		s.answerCallbackQuery(w, method, params)
 	case "sendinvoice":
@@ -381,7 +385,7 @@ func (s *Server) editMessage(w http.ResponseWriter, method string, params url.Va
 		return
 	}
 	if strings.EqualFold(method, "editMessageText") {
-		if target.msg.Dice != nil {
+		if target.msg.Dice != nil || target.msg.Poll != nil {
 			s.mu.Unlock()
 			s.writeError(w, method, params, 400, "Bad Request: message can't be edited", 0)
 			return
